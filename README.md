@@ -8,6 +8,17 @@ Opinionated animated `fastfetch` logos for **Omarchy, Arch Linux, CachyOS, NixOS
 
 - `fastfetch`, `python3`, `imagemagick` (for Sixel logos in `foot` / `kitty` / `wezterm`; falls back to ASCII logo otherwise)
 
+```bash
+# Arch Linux / CachyOS
+sudo pacman -S fastfetch python imagemagick
+
+# Ubuntu
+sudo apt install fastfetch python3 imagemagick
+
+# NixOS
+nix-env -iA nixos.fastfetch nixos.python3 nixos.imagemagick
+```
+
 ## Install
 
 ```bash
