@@ -2,15 +2,15 @@
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DATA_DIR="$HOME/.local/share/omarchy-fetch-logos"
-CACHE_DIR="$HOME/.cache/omarchy-fetch-logos"
+DATA_DIR="$HOME/.local/share/fetch-logos"
+CACHE_DIR="$HOME/.cache/fetch-logos"
 FF_DIR="$HOME/.config/fastfetch"
 FF_CFG="$FF_DIR/config.jsonc"
-FF_BAK="$FF_DIR/config.jsonc.pre-omarchy-fetch-logos.bak"
+FF_BAK="$FF_DIR/config.jsonc.pre-fetch-logos.bak"
 FISH_FN="$HOME/.config/fish/functions/fastfetch.fish"
 
-START_MARK="# >>> omarchy-fetch-logos >>>"
-END_MARK="# <<< omarchy-fetch-logos <<<"
+START_MARK="# >>> fetch-logos >>>"
+END_MARK="# <<< fetch-logos <<<"
 
 # Copy assets, binary, and shell wrappers into user-space (~/.local/share)
 mkdir -p "$DATA_DIR/assets/marks" "$DATA_DIR/bin" "$DATA_DIR/shell" "$FF_DIR"
@@ -51,7 +51,7 @@ SRC_CFG="$REPO_DIR/config/${DISTRO}.jsonc"
 if [[ -L "$FF_CFG" && ! -w "$FF_CFG" ]]; then
   echo "Note: $FF_CFG is a read-only symlink (e.g. NixOS Home Manager) — skipped overwriting it."
 else
-  if [[ -f "$FF_CFG" && ! -f "$FF_BAK" ]] && ! grep -q "omarchy-fetch-logos/bin/pixelmark" "$FF_CFG" 2>/dev/null; then
+  if [[ -f "$FF_CFG" && ! -f "$FF_BAK" ]] && ! grep -q "fetch-logos/bin/pixelmark" "$FF_CFG" 2>/dev/null; then
     cp "$FF_CFG" "$FF_BAK"
   fi
   cp -f "$SRC_CFG" "$FF_CFG"
@@ -78,7 +78,7 @@ add_shell_hook() {
   if grep -qF "$START_MARK" "$rc"; then
     return 0
   fi
-  printf '\n%s\n[ -f "$HOME/.local/share/omarchy-fetch-logos/shell/fastfetch.sh" ] && source "$HOME/.local/share/omarchy-fetch-logos/shell/fastfetch.sh"\n%s\n' \
+  printf '\n%s\n[ -f "$HOME/.local/share/fetch-logos/shell/fastfetch.sh" ] && source "$HOME/.local/share/fetch-logos/shell/fastfetch.sh"\n%s\n' \
     "$START_MARK" "$END_MARK" >> "$rc"
 }
 
@@ -88,7 +88,7 @@ add_shell_hook "$HOME/.zshrc"
 # Clear stale Sixel cache so new assets/code take effect immediately
 rm -rf "$CACHE_DIR"
 
-echo "Installed omarchy-fetch-logos."
+echo "Installed fetch-logos."
 if ! command -v fastfetch >/dev/null 2>&1; then
   echo "Note: install fastfetch first (Arch/CachyOS: sudo pacman -S fastfetch | Ubuntu: sudo apt install fastfetch | NixOS: pkgs.fastfetch)."
 fi

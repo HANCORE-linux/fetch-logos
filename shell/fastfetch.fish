@@ -1,5 +1,5 @@
 function fastfetch --wraps=fastfetch
-    set -l pm "$HOME/.local/share/omarchy-fetch-logos/bin/pixelmark"
+    set -l pm "$HOME/.local/share/fetch-logos/bin/pixelmark"
     if isatty stdout; and test -x "$pm"
         if test (count $argv) -eq 1
             switch $argv[1]

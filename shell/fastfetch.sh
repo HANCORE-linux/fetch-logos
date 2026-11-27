@@ -1,5 +1,5 @@
 fastfetch() {
-  local pm="$HOME/.local/share/omarchy-fetch-logos/bin/pixelmark"
+  local pm="$HOME/.local/share/fetch-logos/bin/pixelmark"
   if [[ -t 1 && -x "$pm" ]]; then
     if [[ $# -eq 1 ]]; then
       case "$1" in

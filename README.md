@@ -36,8 +36,8 @@ nix-env -iA nixos.fastfetch nixos.python3 nixos.imagemagick
 ## Install
 
 ```bash
-git clone https://github.com/HANCORE-linux/omarchy-fetch-logos.git ~/.local/share/omarchy-fetch-logos-repo
-~/.local/share/omarchy-fetch-logos-repo/install.sh
+git clone https://github.com/HANCORE-linux/fetch-logos.git ~/.local/share/fetch-logos-repo
+~/.local/share/fetch-logos-repo/install.sh
 ```
 
 Lives strictly in `~/.config/` and `~/.local/share/` — never touches `/usr/share/omarchy` or `/etc/fastfetch`, so system/Omarchy updates won't break anything.
@@ -59,7 +59,7 @@ Override auto-detected distro anytime with `PIXELMARK_DISTRO=arch|cachyos|nixos|
 ## Update
 
 ```bash
-~/.local/share/omarchy-fetch-logos-repo/update.sh
+~/.local/share/fetch-logos-repo/update.sh
 ```
 
 ## Uninstall
@@ -67,13 +67,13 @@ Override auto-detected distro anytime with `PIXELMARK_DISTRO=arch|cachyos|nixos|
 Restore your previous config (or your distro/Omarchy default `/etc/fastfetch/config.jsonc`):
 
 ```bash
-~/.local/share/omarchy-fetch-logos-repo/uninstall.sh
+~/.local/share/fetch-logos-repo/uninstall.sh
 ```
 
 Force back to system default:
 
 ```bash
-~/.local/share/omarchy-fetch-logos-repo/uninstall.sh --default
+~/.local/share/fetch-logos-repo/uninstall.sh --default
 ```
 
 ## License

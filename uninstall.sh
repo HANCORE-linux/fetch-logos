@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DATA_DIR="$HOME/.local/share/omarchy-fetch-logos"
-CACHE_DIR="$HOME/.cache/omarchy-fetch-logos"
+DATA_DIR="$HOME/.local/share/fetch-logos"
+CACHE_DIR="$HOME/.cache/fetch-logos"
 FF_DIR="$HOME/.config/fastfetch"
 FF_CFG="$FF_DIR/config.jsonc"
-FF_BAK="$FF_DIR/config.jsonc.pre-omarchy-fetch-logos.bak"
+FF_BAK="$FF_DIR/config.jsonc.pre-fetch-logos.bak"
 MODE_FILE="$FF_DIR/logo-mode"
 FISH_FN="$HOME/.config/fish/functions/fastfetch.fish"
 
-START_MARK="# >>> omarchy-fetch-logos >>>"
-END_MARK="# <<< omarchy-fetch-logos <<<"
+START_MARK="# >>> fetch-logos >>>"
+END_MARK="# <<< fetch-logos <<<"
 
-# Remove Fish function if it belongs to omarchy-fetch-logos
-if [[ -f "$FISH_FN" ]] && grep -q "omarchy-fetch-logos" "$FISH_FN" 2>/dev/null; then
+# Remove Fish function if it belongs to fetch-logos
+if [[ -f "$FISH_FN" ]] && grep -q "fetch-logos" "$FISH_FN" 2>/dev/null; then
   rm -f "$FISH_FN"
 fi
 
@@ -41,14 +41,14 @@ if [[ "${1:-}" == "--default" ]]; then
   rm -f "$FF_CFG" "$FF_BAK"
 elif [[ -f "$FF_BAK" ]]; then
   mv "$FF_BAK" "$FF_CFG"
-elif [[ -f "$FF_CFG" ]] && grep -q "omarchy-fetch-logos/bin/pixelmark" "$FF_CFG" 2>/dev/null; then
+elif [[ -f "$FF_CFG" ]] && grep -q "fetch-logos/bin/pixelmark" "$FF_CFG" 2>/dev/null; then
   rm -f "$FF_CFG"
 fi
 
 # Clean up user data and Sixel cache
 rm -rf "$DATA_DIR" "$CACHE_DIR"
 
-echo "Uninstalled omarchy-fetch-logos."
+echo "Uninstalled fetch-logos."
 if [[ ! -f "$FF_CFG" ]]; then
   echo "Restored Omarchy default fastfetch (/etc/fastfetch/config.jsonc)."
 else

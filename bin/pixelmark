@@ -23,9 +23,9 @@ from pathlib import Path
 
 THEME = Path.home() / ".local/state/omarchy/current/theme/colors.toml"
 THEME_GEN = Path.home() / ".local/state/omarchy/current/theme.generation"
-DATA_DIR = Path.home() / ".local/share/omarchy-fetch-logos"
+DATA_DIR = Path.home() / ".local/share/fetch-logos"
 ASSETS_DIR = DATA_DIR / "assets" if (DATA_DIR / "assets").exists() else Path(__file__).resolve().parent.parent / "assets"
-CACHE_ROOT = Path.home() / ".cache/omarchy-fetch-logos"
+CACHE_ROOT = Path.home() / ".cache/fetch-logos"
 MODE_FILE = Path.home() / ".config/fastfetch/logo-mode"
 
 HAND_SRC = ASSETS_DIR / "hand-full.png"
