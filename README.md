@@ -55,6 +55,7 @@ fastfetch reaper    # Cyber Reaper
 fastfetch samurai   # Cyber Samurai
 fastfetch eye       # All-Seeing Eye
 fastfetch omarchy   # Distro pixel mark
+fastfetch default   # Stock fastfetch default (without uninstalling)
 ```
 
 Environment overrides:

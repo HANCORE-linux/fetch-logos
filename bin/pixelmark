@@ -408,7 +408,7 @@ def logo():
 def get_logo_mode():
     try:
         m = MODE_FILE.read_text().strip().lower()
-        if m in MODES:
+        if m in MODES or m == "default":
             return m
     except OSError:
         pass
@@ -416,7 +416,9 @@ def get_logo_mode():
 
 
 def set_logo_mode(mode):
-    if mode in ("mark", "omarchy", "logo"):
+    if mode in ("default", "stock", "vanilla", "off"):
+        m = "default"
+    elif mode in ("mark", "omarchy", "logo"):
         m = "mark"
     elif mode in ("ghost", "skull", "grid"):
         m = "ghost"
@@ -1073,8 +1075,26 @@ def _supports_sixel():
     return bool(os.environ.get("KONSOLE_VERSION") or os.environ.get("WT_SESSION"))
 
 
+def _run_default_fastfetch():
+    sys_cfg = Path("/etc/fastfetch/config.jsonc")
+    bak_cfg = Path.home() / ".config/fastfetch/config.jsonc.pre-fetch-logos.bak"
+    if sys_cfg.exists():
+        cfg = str(sys_cfg)
+    elif bak_cfg.exists():
+        cfg = str(bak_cfg)
+    else:
+        cfg = "none"
+    try:
+        return subprocess.run(["fastfetch", "--config", cfg]).returncode
+    except FileNotFoundError:
+        sys.stderr.write("fetch-logos: fastfetch not found in PATH\n")
+        return 127
+
+
 def decrypt():
     mode = get_logo_mode()
+    if mode == "default":
+        return _run_default_fastfetch()
     sixel_ok = _supports_sixel() and _magick_supports_sixel()
     assets = {
         "hand": HAND_SRC,
@@ -1160,7 +1180,8 @@ if __name__ == "__main__":
         sys.exit(decrypt())
     elif cmd == "toggle":
         cur = get_logo_mode()
-        set_logo_mode(MODES[(MODES.index(cur) + 1) % len(MODES)])
+        next_mode = MODES[(MODES.index(cur) + 1) % len(MODES)] if cur in MODES else MODES[0]
+        set_logo_mode(next_mode)
     elif cmd == "use" and len(sys.argv) > 2:
         set_logo_mode(sys.argv[2])
     else:

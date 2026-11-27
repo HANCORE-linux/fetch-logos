@@ -141,6 +141,28 @@ class TestPixelmarkUnit(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(len(r.stdout.splitlines()), 15, f"Unexpected line count for {d}")
 
+    def test_default_mode_and_toggle_recovery(self):
+        """'fastfetch default' switches to stock fastfetch without uninstalling, and toggle recovers cleanly."""
+        with tempfile.TemporaryDirectory() as td:
+            fake_bin = Path(td) / "bin"
+            fake_bin.mkdir()
+            ff = fake_bin / "fastfetch"
+            ff.write_text("#!/bin/sh\necho \"ARGS:$*\"\n")
+            ff.chmod(0o755)
+            env = dict(os.environ, HOME=td, PATH=f"{fake_bin}:{os.environ.get('PATH', '')}")
+
+            r1 = subprocess.run([sys.executable, str(PM_PATH), "use", "default"], env=env, capture_output=True, text=True)
+            self.assertEqual(r1.returncode, 0, r1.stderr)
+            self.assertEqual((Path(td) / ".config/fastfetch/logo-mode").read_text().strip(), "default")
+
+            r2 = subprocess.run([sys.executable, str(PM_PATH), "decrypt"], env=env, capture_output=True, text=True)
+            self.assertEqual(r2.returncode, 0, r2.stderr)
+            self.assertIn("ARGS:--config ", r2.stdout)
+
+            r3 = subprocess.run([sys.executable, str(PM_PATH), "toggle"], env=env, capture_output=True, text=True)
+            self.assertEqual(r3.returncode, 0, r3.stderr)
+            self.assertEqual((Path(td) / ".config/fastfetch/logo-mode").read_text().strip(), "hand")
+
 
 class TestInstallUninstallLifecycle(unittest.TestCase):
     def _env_with_home(self, home):
