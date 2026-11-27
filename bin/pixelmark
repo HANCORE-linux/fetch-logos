@@ -82,69 +82,69 @@ DISTRO_MARKS = {
         "....11111111...",
         "...1111111111..",
         "..111111111111.",
-        ".1111100000111.",
+        ".1111100000011.",
         "11111000000000.",
+        "11110000000110.",
+        "11110000001110.",
         "11110000000000.",
         "11110000001100.",
-        "11110000011110.",
-        "11110000001100.",
         "11110000000000.",
         "11111000000000.",
-        ".1111100000111.",
+        ".1111100000011.",
         "..111111111111.",
         "...1111111111..",
         "....11111111...",
     ],
     "nixos": [
         "....11...11....",
-        ".....11.11.....",
-        "..11..111..11..",
-        "...111111111...",
+        "....11...11....",
+        "111111...111111",
+        "..11111.11111..",
+        "...111000111...",
         "....1100011....",
-        ".1111000001111.",
-        "..11000000011..",
-        "....1000001....",
-        "..11000000011..",
-        ".1111000001111.",
+        "..11100000111..",
+        ".1110000000111.",
+        "..11100000111..",
         "....1100011....",
-        "...111111111...",
-        "..11..111..11..",
-        ".....11.11.....",
+        "...111000111...",
+        "..11111.11111..",
+        "111111...111111",
+        "....11...11....",
         "....11...11....",
     ],
     "ubuntu": [
-        "......111......",
-        ".....11111.....",
-        "....1100011....",
-        "..11100000111..",
-        ".1110000000111.",
+        "......01110....",
+        ".....0111110...",
+        "....110000110..",
+        "..11100000011..",
         ".1100000000011.",
-        "111000000000111",
-        "110000000000011",
-        "111000000000111",
         ".1100000000011.",
-        ".1110000000111.",
-        "..11100000111..",
-        "....1100011....",
-        ".....11111.....",
-        "......111......",
+        "111000000000011",
+        "111000000000011",
+        "111000000000011",
+        ".1100000000011.",
+        ".1100000000011.",
+        "..11100000011..",
+        "....110000110..",
+        ".....0111110...",
+        "......01110....",
     ],
 }
 
 PIXEL_FONT = {
-    "A": ["..###..", ".#####.", "##...##", "##...##", "#######", "#######", "##...##", "##...##", "##...##"],
-    "B": ["######.", "#######", "##...##", "##...##", "######.", "##...##", "##...##", "#######", "######."],
-    "C": [".#####.", "#######", "##...##", "##.....", "##.....", "##.....", "##...##", "#######", ".#####."],
-    "H": ["##...##", "##...##", "##...##", "##...##", "#######", "#######", "##...##", "##...##", "##...##"],
-    "I": [".#####.", ".#####.", "...##..", "...##..", "...##..", "...##..", "...##..", ".#####.", ".#####."],
-    "N": ["##...##", "###..##", "####.##", "##.####", "##..###", "##...##", "##...##", "##...##", "##...##"],
-    "O": [".#####.", "#######", "##...##", "##...##", "##...##", "##...##", "##...##", "#######", ".#####."],
-    "R": ["######.", "#######", "##...##", "##...##", "######.", "#####..", "##..##.", "##...##", "##...##"],
-    "S": [".#####.", "#######", "##.....", "##.....", ".#####.", ".....##", ".....##", "#######", ".#####."],
-    "T": ["#######", "#######", "..###..", "..###..", "..###..", "..###..", "..###..", "..###..", "..###.."],
-    "U": ["##...##", "##...##", "##...##", "##...##", "##...##", "##...##", "##...##", "#######", ".#####."],
-    "X": ["##...##", "##...##", ".##.##.", "..###..", "..###..", "..###..", ".##.##.", "##...##", "##...##"],
-    "Y": ["##...##", "##...##", "##...##", ".##.##.", "..###..", "..###..", "..###..", "..###..", "..###.."],
+    "A": [".###.", "#####", "##.##", "##.##", "#####", "#####", "##.##", "##.##", "##.##"],
+    "B": ["####.", "#####", "##.##", "##.##", "####.", "##.##", "##.##", "#####", "####."],
+    "C": [".###.", "#####", "##.##", "##...", "##...", "##...", "##.##", "#####", ".###."],
+    "H": ["##.##", "##.##", "##.##", "##.##", "#####", "#####", "##.##", "##.##", "##.##"],
+    "I": ["#####", "#####", "..#..", "..#..", "..#..", "..#..", "..#..", "#####", "#####"],
+    "N": ["##.##", "#####", "#####", "##.##", "##.##", "##.##", "##.##", "##.##", "##.##"],
+    "O": [".###.", "#####", "##.##", "##.##", "##.##", "##.##", "##.##", "#####", ".###."],
+    "R": ["####.", "#####", "##.##", "##.##", "####.", "###..", "##.##", "##.##", "##.##"],
+    "S": [".####", "#####", "##...", "##...", ".###.", "...##", "...##", "#####", "####."],
+    "T": ["#####", "#####", ".###.", ".###.", ".###.", ".###.", ".###.", ".###.", ".###."],
+    "U": ["##.##", "##.##", "##.##", "##.##", "##.##", "##.##", "##.##", "#####", ".###."],
+    "X": ["##.##", "##.##", "##.##", ".###.", ".###.", ".###.", "##.##", "##.##", "##.##"],
+    "Y": ["##.##", "##.##", "##.##", ".###.", "..#..", "..#..", "..#..", "..#..", "..#.."],
 }
 
 
@@ -379,7 +379,7 @@ def _draw_red_eyes(img_path, img_px, t, fx_pair, fy, r_frac):
     subprocess.run(cmd, check=True)
 
 
-def _draw_distro_wordmark(img_path, box, word, img_px, t):
+def _draw_distro_wordmark(img_path, box, word, img_px, t, align_bottom=False):
     bg_hex = t.get("background", "#101315")
     fg_c = rgb(t.get("bright_foreground") or t.get("foreground", "#cacccc"))
     mid_c = rgb(t.get("green") or t.get("accent") or t.get("foreground", "#9fa5a9"))
@@ -388,7 +388,7 @@ def _draw_distro_wordmark(img_path, box, word, img_px, t):
 
     bx, by = round(img_px * box[0]), round(img_px * box[2])
     bw, bh = round(img_px * (box[1] - box[0])), round(img_px * (box[3] - box[2]))
-    cols, rows = len(word) * 8 - 1, 9
+    cols, rows = len(word) * 6 - 1, 9
     grid = [[0] * (cols + 2) for _ in range(rows + 2)]
     for li, ch in enumerate(word):
         pat = PIXEL_FONT.get(ch)
@@ -397,14 +397,14 @@ def _draw_distro_wordmark(img_path, box, word, img_px, t):
         for ry, row in enumerate(pat):
             for rx, c in enumerate(row):
                 if c == "#":
-                    grid[1 + ry][1 + li * 8 + rx] = 1
+                    grid[1 + ry][1 + li * 6 + rx] = 1
     gw, gh = cols + 2, rows + 2
-    cell = min(bw / gw, bh / gh)
-    ox = bx + (bw - gw * cell) / 2.0
-    oy = by + (bh - gh * cell) / 2.0
+    cell_y = bh / gh
+    cell_x = min(bw / gw, cell_y * 0.92)
+    ox = bx + (bw - gw * cell_x) / 2.0
+    oy = by + (bh - gh * cell_y) if align_bottom else by + (bh - gh * cell_y) / 2.0
 
     cmd = [MAGICK, str(img_path), "+antialias"]
-    # 1-cell outline
     cmd += ["-fill", bg_hex]
     for y in range(gh):
         for x in range(gw):
@@ -412,18 +412,17 @@ def _draw_distro_wordmark(img_path, box, word, img_px, t):
                 0 <= y + dy < gh and 0 <= x + dx < gw and grid[y + dy][x + dx] == 1
                 for dy in (-1, 0, 1) for dx in (-1, 0, 1)
             ):
-                x0, y0 = round(ox + x * cell), round(oy + y * cell)
-                x1, y1 = round(ox + (x + 1) * cell), round(oy + (y + 1) * cell)
+                x0, y0 = round(ox + x * cell_x), round(oy + y * cell_y)
+                x1, y1 = round(ox + (x + 1) * cell_x), round(oy + (y + 1) * cell_y)
                 cmd += ["-draw", f"rectangle {x0},{y0} {x1},{y1}"]
-    # Two-tone shaded letter pixels
     for y in range(gh):
         ly = y - 1
         col = hx(fg_c) if ly < 4 else (hx(mid_c) if ly < 7 else hx(low_c))
         cmd += ["-fill", col]
         for x in range(gw):
             if grid[y][x] == 1:
-                x0, y0 = round(ox + x * cell), round(oy + y * cell)
-                x1, y1 = round(ox + (x + 1) * cell), round(oy + (y + 1) * cell)
+                x0, y0 = round(ox + x * cell_x), round(oy + y * cell_y)
+                x1, y1 = round(ox + (x + 1) * cell_x), round(oy + (y + 1) * cell_y)
                 cmd += ["-draw", f"rectangle {x0},{y0} {x1},{y1}"]
     cmd.append(str(img_path))
     subprocess.run(cmd, check=True)
@@ -433,7 +432,7 @@ def _ensure_hand_frames(img_px, t):
     distro = detect_distro()
     bg = t.get("background", "#000000")
     acc = t.get("accent") or t.get("blue") or t.get("foreground", "#ffffff")
-    key = hashlib.sha1(f"{distro}|{theme_gen()}|{bg}|{acc}|{img_px}|h2".encode()).hexdigest()[:14]
+    key = hashlib.sha1(f"{distro}|{theme_gen()}|{bg}|{acc}|{img_px}|h3".encode()).hexdigest()[:14]
     cdir = CACHE_ROOT / "hand" / key
     n_rise, n_word = 24, 14
     total_frames = n_rise + n_word
@@ -460,7 +459,7 @@ def _ensure_hand_frames(img_px, t):
             subprocess.run([MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}", str(full_fg), "-composite", str(full_bg)], check=True)
         else:
             shutil.copy2(hand_bg, full_bg)
-            _draw_distro_wordmark(full_bg, (0.14, 0.89, 0.17, 0.36), DISTRO_WORDS[distro], img_px, t)
+            _draw_distro_wordmark(full_bg, (0.14, 0.88, 0.17, 0.37), DISTRO_WORDS[distro], img_px, t, align_bottom=True)
 
         frames = []
         for i in range(n_rise):
@@ -499,7 +498,7 @@ def _ensure_reveal_frames(kind, src_path, wm_box, eyes, direction, img_px, t):
     bg = t.get("background", "#090b09")
     acc = t.get("green") or t.get("accent") or t.get("foreground", "#7a8756")
     cross = t.get("orange") or t.get("red") or acc
-    key = hashlib.sha1(f"{distro}|{theme_gen()}|{bg}|{acc}|{cross}|{img_px}|{kind}|r2".encode()).hexdigest()[:14]
+    key = hashlib.sha1(f"{distro}|{theme_gen()}|{bg}|{acc}|{cross}|{img_px}|{kind}|r3".encode()).hexdigest()[:14]
     cdir = CACHE_ROOT / kind / key
     n_reveal, n_word = 24, 14
     total_frames = n_reveal + n_word
