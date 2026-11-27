@@ -38,6 +38,8 @@ GIANT_BLANK_SRC = ASSETS_DIR / "city-giant-blank.png"
 REAPER_SRC = ASSETS_DIR / "cyber-reaper.png"
 SAMURAI_SRC = ASSETS_DIR / "cyber-samurai.png"
 EYE_SRC = ASSETS_DIR / "cyber-eye.png"
+DRAGON_SRC = ASSETS_DIR / "cyber-dragon.png"
+CRT_SRC = ASSETS_DIR / "cyber-crt.png"
 MARKS_DIR = ASSETS_DIR / "marks"
 
 DISTRO_WORDS = {
@@ -253,7 +255,7 @@ RIGHT = " ▕🮇🮈▐🮉🮊🮋█"
 CSI = re.compile(r"\x1b\[([0-9;?]*)([A-Za-z])")
 G_JUMP = re.compile(r"\x1b\[(\d*)G")
 GLYPHS = "0123456789abcdef░▒▓/_-:"
-MODES = ["hand", "ghost", "noir", "giant", "reaper", "samurai", "eye", "mark"]
+MODES = ["hand", "ghost", "noir", "giant", "reaper", "samurai", "eye", "dragon", "crt", "mark"]
 
 
 def rgb(hex_color):
@@ -432,6 +434,10 @@ def set_logo_mode(mode):
         m = "samurai"
     elif mode in ("eye", "watcher", "pyramid"):
         m = "eye"
+    elif mode in ("dragon", "gargoyle", "beast"):
+        m = "dragon"
+    elif mode in ("crt", "monitor", "tv"):
+        m = "crt"
     else:
         m = "hand"
     MODE_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -894,9 +900,13 @@ def _sixel_decrypt(kind):
     elif kind == "reaper":
         frames = _ensure_reveal_frames("reaper", REAPER_SRC, (0.215, 0.780, 0.728, 0.855), (0.220, 0.775, 0.730, 0.854), ((0.448, 0.548), 0.292, 0.009), "down", img_px, t)
     elif kind == "samurai":
-        frames = _ensure_reveal_frames("samurai", SAMURAI_SRC, (0.218, 0.782, 0.732, 0.858), (0.222, 0.778, 0.734, 0.856), ((0.432, 0.568), 0.415, 0.009), "center", img_px, t)
+        frames = _ensure_reveal_frames("samurai", SAMURAI_SRC, (0.205, 0.795, 0.740, 0.892), (0.215, 0.785, 0.742, 0.890), ((0.418, 0.582), 0.432, 0.009), "center", img_px, t)
     elif kind == "eye":
-        frames = _ensure_reveal_frames("eye", EYE_SRC, (0.195, 0.805, 0.722, 0.870), (0.205, 0.795, 0.722, 0.868), ((0.500,), 0.465, 0.016), "center", img_px, t)
+        frames = _ensure_reveal_frames("eye", EYE_SRC, (0.205, 0.795, 0.715, 0.880), (0.210, 0.790, 0.720, 0.868), ((0.500,), 0.465, 0.016), "center", img_px, t)
+    elif kind == "dragon":
+        frames = _ensure_reveal_frames("dragon", DRAGON_SRC, (0.165, 0.835, 0.758, 0.896), (0.195, 0.805, 0.760, 0.894), ((0.392, 0.608), 0.338, 0.010), "up", img_px, t)
+    elif kind == "crt":
+        frames = _ensure_reveal_frames("crt", CRT_SRC, (0.210, 0.790, 0.755, 0.892), (0.218, 0.782, 0.755, 0.890), ((0.425, 0.575), 0.348, 0.012), "center", img_px, t)
     else:
         frames = _ensure_hand_frames(img_px, t)
 
@@ -1104,6 +1114,8 @@ def decrypt():
         "reaper": REAPER_SRC,
         "samurai": SAMURAI_SRC,
         "eye": EYE_SRC,
+        "dragon": DRAGON_SRC,
+        "crt": CRT_SRC,
     }
     if mode in assets and assets[mode].exists() and sixel_ok:
         try:

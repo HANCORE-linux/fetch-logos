@@ -46,7 +46,7 @@ Installs into user-space (`~/.local/share/fetch-logos`, `~/.cache/fetch-logos`, 
 
 ```bash
 fastfetch           # run active logo
-fastfetch toggle    # cycle: hand -> ghost -> noir -> giant -> reaper -> samurai -> eye -> mark
+fastfetch toggle    # cycle: hand -> ghost -> noir -> giant -> reaper -> samurai -> eye -> dragon -> crt -> mark
 fastfetch hand      # Hand of Code
 fastfetch ghost     # Ghost Grid
 fastfetch noir      # Noir Operator
@@ -54,6 +54,8 @@ fastfetch giant     # City Giant
 fastfetch reaper    # Cyber Reaper
 fastfetch samurai   # Cyber Samurai
 fastfetch eye       # All-Seeing Eye
+fastfetch dragon    # BBS Dragon
+fastfetch crt       # Retro CRT
 fastfetch omarchy   # Distro pixel mark
 fastfetch default   # Stock fastfetch default (without uninstalling)
 ```
