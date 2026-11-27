@@ -1,6 +1,8 @@
+## Opinionated animated `fastfetch` logos for Omarchy, Arch Linux, CachyOS, NixOS & Ubuntu
+
 ![fetch-logos](assets/header.png)
 
-Opinionated animated `fastfetch` logos for **Omarchy, Arch Linux, CachyOS, NixOS & Ubuntu**. Adapts live to Omarchy's active theme (or `~/.config/fastfetch/palette.toml` on other distros).
+Adapts live to Omarchy's active theme (or `~/.config/fastfetch/palette.toml` on other distros).
 
 ![Demo](assets/demo.gif)
 
