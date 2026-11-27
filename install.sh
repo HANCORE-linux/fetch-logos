@@ -13,8 +13,9 @@ START_MARK="# >>> omarchy-fetch-logos >>>"
 END_MARK="# <<< omarchy-fetch-logos <<<"
 
 # Copy assets, binary, and shell wrappers into user-space (~/.local/share)
-mkdir -p "$DATA_DIR/assets" "$DATA_DIR/bin" "$DATA_DIR/shell" "$FF_DIR"
+mkdir -p "$DATA_DIR/assets/marks" "$DATA_DIR/bin" "$DATA_DIR/shell" "$FF_DIR"
 cp -f "$REPO_DIR/assets/"*.png "$DATA_DIR/assets/"
+cp -f "$REPO_DIR/assets/marks/"*.png "$DATA_DIR/assets/marks/"
 cp -f "$REPO_DIR/bin/pixelmark" "$DATA_DIR/bin/pixelmark"
 chmod +x "$DATA_DIR/bin/pixelmark"
 cp -f "$REPO_DIR/shell/fastfetch.sh" "$DATA_DIR/shell/fastfetch.sh"
