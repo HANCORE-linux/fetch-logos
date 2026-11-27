@@ -1,4 +1,4 @@
-![fetch-logos](assets/header.svg)
+![fetch-logos](assets/header.png)
 
 Opinionated animated `fastfetch` logos for **Omarchy, Arch Linux, CachyOS, NixOS & Ubuntu**. Adapts live to Omarchy's active theme (or `~/.config/fastfetch/palette.toml` on other distros).
 
