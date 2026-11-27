@@ -1,0 +1,50 @@
+# omarchy-fetch-logos
+
+Opinionated animated `fastfetch` logos for [Omarchy](https://omarchy.org), adapting live to your active theme.
+
+![Demo](assets/demo.gif)
+
+## Requirements
+
+- `fastfetch`, `python3`, `imagemagick` (for Sixel logos in `foot` / `kitty` / `wezterm`; falls back to `omarchy` ASCII logo otherwise)
+
+## Install
+
+```bash
+git clone https://github.com/HANCORE-linux/omarchy-fetch-logos.git ~/.local/share/omarchy-fetch-logos-repo
+~/.local/share/omarchy-fetch-logos-repo/install.sh
+```
+
+Lives strictly in `~/.config/` and `~/.local/share/` — never touches `/usr/share/omarchy` or `/etc/fastfetch`, so `omarchy update` won't break anything.
+
+## Usage
+
+```bash
+fastfetch           # run active logo
+fastfetch toggle    # cycle: hand -> ghost -> noir -> giant -> omarchy
+fastfetch hand      # Hand of Code
+fastfetch ghost     # Ghost Grid
+fastfetch noir      # Noir Operator
+fastfetch giant     # City Giant
+fastfetch omarchy   # Omarchy pixel mark
+```
+
+## Update
+
+```bash
+~/.local/share/omarchy-fetch-logos-repo/update.sh
+```
+
+## Uninstall
+
+Restore your previous config (or Omarchy's stock `/etc/fastfetch/config.jsonc`):
+
+```bash
+~/.local/share/omarchy-fetch-logos-repo/uninstall.sh
+```
+
+Force back to Omarchy's stock default:
+
+```bash
+~/.local/share/omarchy-fetch-logos-repo/uninstall.sh --default
+```

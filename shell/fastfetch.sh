@@ -1,0 +1,23 @@
+fastfetch() {
+  local pm="$HOME/.local/share/omarchy-fetch-logos/bin/pixelmark"
+  if [[ -t 1 && -x "$pm" ]]; then
+    if [[ $# -eq 1 ]]; then
+      case "$1" in
+        toggle)
+          "$pm" toggle
+          "$pm" decrypt
+          return
+          ;;
+        hand|ghost|skull|noir|operator|giant|mecha|city|mark|omarchy)
+          "$pm" use "$1"
+          "$pm" decrypt
+          return
+          ;;
+      esac
+    elif [[ $# -eq 0 ]]; then
+      "$pm" decrypt
+      return
+    fi
+  fi
+  command fastfetch "$@"
+}

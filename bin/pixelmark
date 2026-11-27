@@ -1,0 +1,574 @@
+#!/usr/bin/env python3
+# Omarchy animated fastfetch logos (Hand, Ghost Grid, Noir Operator, City Giant, Omarchy Pixelmark)
+# Adapts live to ~/.local/state/omarchy/current/theme/colors.toml.
+
+import fcntl
+import hashlib
+import math
+import os
+import random
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import termios
+import time
+import tomllib
+from pathlib import Path
+
+THEME = Path.home() / ".local/state/omarchy/current/theme/colors.toml"
+THEME_GEN = Path.home() / ".local/state/omarchy/current/theme.generation"
+DATA_DIR = Path.home() / ".local/share/omarchy-fetch-logos"
+ASSETS_DIR = DATA_DIR / "assets" if (DATA_DIR / "assets").exists() else Path(__file__).resolve().parent.parent / "assets"
+CACHE_ROOT = Path.home() / ".cache/omarchy-fetch-logos"
+MODE_FILE = Path.home() / ".config/fastfetch/logo-mode"
+
+HAND_SRC = ASSETS_DIR / "hand-full.png"
+HAND_EMPTY = ASSETS_DIR / "hand-empty.png"
+GHOST_SRC = ASSETS_DIR / "ghost-grid.png"
+NOIR_SRC = ASSETS_DIR / "noir-operator.png"
+GIANT_SRC = ASSETS_DIR / "city-giant.png"
+
+MARK = [
+    "111111111111111",
+    "100000010000001",
+    "101111110001101",
+    "101000000000101",
+    "101000000000101",
+    "101000000000101",
+    "101000000000101",
+    "111000000000101",
+    "101000000000101",
+    "101000000000101",
+    "101000000000101",
+    "101000000000101",
+    "101111111111101",
+    "100000010000001",
+    "111111110111111",
+]
+LEFT = " ▏▎▍▌▋▊▉█"
+RIGHT = " ▕🮇🮈▐🮉🮊🮋█"
+CSI = re.compile(r"\x1b\[([0-9;?]*)([A-Za-z])")
+G_JUMP = re.compile(r"\x1b\[(\d*)G")
+GLYPHS = "0123456789abcdef░▒▓/_-:"
+MODES = ["hand", "ghost", "noir", "giant", "mark"]
+
+
+def rgb(hex_color):
+    h = hex_color.strip().lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def mix(a, b, t):
+    return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def fg(c):
+    return f"\x1b[38;2;{c[0]};{c[1]};{c[2]}m"
+
+
+def theme():
+    try:
+        with open(THEME, "rb") as f:
+            return tomllib.load(f)
+    except (OSError, tomllib.TOMLDecodeError):
+        return {}
+
+
+def theme_gen():
+    try:
+        return THEME_GEN.read_text().strip()
+    except OSError:
+        return ""
+
+
+def cell_size():
+    override = os.environ.get("PIXELMARK_CELL", "")
+    if "x" in override:
+        w, h = (float(v) for v in override.split("x", 1))
+        return w, h
+    try:
+        with open("/dev/tty", "rb") as tty:
+            rows, cols, xpix, ypix = struct.unpack("HHHH", fcntl.ioctl(tty, termios.TIOCGWINSZ, b"\0" * 8))
+        if rows and cols and xpix and ypix:
+            return xpix / cols, ypix / rows
+    except OSError:
+        pass
+    return 8.0, 16.0
+
+
+def cells(runs, total):
+    out = []
+    for c in range(total):
+        ch = " "
+        for x0, x1 in runs:
+            a = round(min(max(x0 - c, 0), 1) * 8)
+            b = round(min(max(x1 - c, 0), 1) * 8)
+            if b > a:
+                ch = LEFT[b] if a == 0 else RIGHT[8 - a] if b == 8 else LEFT[b]
+                break
+        out.append(ch)
+    return "".join(out)
+
+
+def logo():
+    t = theme()
+    try:
+        mid_c = rgb(t.get("accent") or t.get("blue") or t.get("foreground", "#ffffff"))
+        bot_c = rgb(t.get("bright_blue") or t.get("accent") or t.get("foreground", "#ffffff"))
+        top_c = rgb(t.get("bright_cyan") or t.get("cyan") or t.get("green") or t.get("color2") or t.get("accent", "#ffffff"))
+    except ValueError:
+        top_c = mid_c = bot_c = (255, 255, 255)
+    cw, ch = cell_size()
+    pw = max(1.0, ch / cw)
+    total = math.ceil(round(len(MARK[0]) * pw * 8) / 8)
+    n = len(MARK) - 1
+    out = []
+    for y, row in enumerate(MARK):
+        runs = [(m.start() * pw, m.end() * pw) for m in re.finditer("1+", row)]
+        f = y / n if n else 0.0
+        c = mix(top_c, mid_c, f * 2) if f < 0.5 else mix(mid_c, bot_c, (f - 0.5) * 2)
+        out.append(fg(c) + cells(runs, total) + "\x1b[0m")
+    sys.stdout.write("\n".join(out) + "\n")
+
+
+def get_logo_mode():
+    try:
+        m = MODE_FILE.read_text().strip().lower()
+        if m in MODES:
+            return m
+    except OSError:
+        pass
+    return "hand"
+
+
+def set_logo_mode(mode):
+    if mode in ("mark", "omarchy", "logo"):
+        m = "mark"
+    elif mode in ("ghost", "skull", "grid"):
+        m = "ghost"
+    elif mode in ("noir", "operator"):
+        m = "noir"
+    elif mode in ("giant", "mecha", "city"):
+        m = "giant"
+    else:
+        m = "hand"
+    MODE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    MODE_FILE.write_text(m + "\n")
+    return m
+
+
+def _to_sixel(cmd):
+    return subprocess.check_output(cmd).decode("ascii", errors="ignore")
+
+
+def _theme_remap(src_path, dst_path, img_px, t):
+    bg = rgb(t.get("background", "#090b09"))
+    fg_c = rgb(t.get("bright_foreground") or t.get("foreground", "#d8dcc8"))
+    acc = rgb(t.get("green") or t.get("accent") or t.get("foreground", "#7a8756"))
+    mid = mix(bg, acc, 0.55)
+    cross = rgb(t.get("orange") or t.get("bright_red") or t.get("red") or t.get("accent", "#d96b27"))
+
+    raw = subprocess.check_output(["magick", str(src_path), "-resize", f"{img_px}x{img_px}!", "ppm:-"])
+    idx, parts = 0, []
+    while len(parts) < 4:
+        if raw[idx:idx + 1] == b"#":
+            idx = raw.index(b"\n", idx) + 1
+        elif raw[idx:idx + 1] in b" \t\r\n":
+            idx += 1
+        else:
+            s = idx
+            while raw[idx:idx + 1] not in b" \t\r\n":
+                idx += 1
+            parts.append(raw[s:idx])
+    idx += 1
+    w, h = int(parts[1]), int(parts[2])
+    px = memoryview(raw)[idx:]
+    out = bytearray(len(px))
+
+    for p in range(0, len(px), 3):
+        r, g, b = px[p], px[p + 1], px[p + 2]
+        lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+        if lum < 0.08:
+            nr, ng, nb = bg
+        elif r - g > 22 and r - b > 38:
+            nr, ng, nb = mix(bg, cross, min(1.0, (lum - 0.08) / 0.50))
+        else:
+            v = min(1.0, (lum - 0.08) / 0.80)
+            if v < 0.35:
+                nr, ng, nb = mix(bg, mid, v / 0.35)
+            elif v < 0.72:
+                nr, ng, nb = mix(mid, acc, (v - 0.35) / 0.37)
+            else:
+                nr, ng, nb = mix(acc, fg_c, (v - 0.72) / 0.28)
+        out[p], out[p + 1], out[p + 2] = nr, ng, nb
+
+    subprocess.run(
+        ["magick", "ppm:-", str(dst_path)],
+        input=f"P6\n{w} {h}\n255\n".encode() + bytes(out),
+        check=True,
+    )
+
+
+def _draw_red_eyes(img_path, img_px, t, fx_pair, fy, r_frac):
+    er, eg, eb = rgb(t.get("bright_red") or t.get("red") or "#e53935")
+    if er - max(eg, eb) < 40:
+        er, eg, eb = (229, 57, 53)
+    eye_hex = f"#{er:02x}{eg:02x}{eb:02x}"
+    glow_hex = f"rgba({er},{eg},{eb},0.35)"
+    r = max(1, round(img_px * r_frac))
+    ey = round(img_px * fy)
+    cmd = ["magick", str(img_path), "+antialias"]
+    for fx in fx_pair:
+        ex = round(img_px * fx)
+        cmd += ["-fill", glow_hex, "-draw", f"rectangle {ex - r - 1},{ey - r - 1} {ex + r + 1},{ey + r + 1}"]
+        cmd += ["-fill", eye_hex, "-draw", f"rectangle {ex - r},{ey - r} {ex + r},{ey + r}"]
+    cmd.append(str(img_path))
+    subprocess.run(cmd, check=True)
+
+
+def _ensure_hand_frames(img_px, t):
+    bg = t.get("background", "#000000")
+    acc = t.get("accent") or t.get("blue") or t.get("foreground", "#ffffff")
+    key = hashlib.sha1(f"{theme_gen()}|{bg}|{acc}|{img_px}|h1".encode()).hexdigest()[:14]
+    cdir = CACHE_ROOT / "hand" / key
+    n_rise, n_word = 24, 14
+    total_frames = n_rise + n_word
+    if (cdir / f"{total_frames - 1:02d}.six").exists():
+        return [(cdir / f"{i:02d}.six").read_text() for i in range(total_frames)]
+
+    cdir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        full_fg, hand_fg = tmp / "full_fg.png", tmp / "hand_fg.png"
+        hand_bg, full_bg = tmp / "hand_bg.png", tmp / "full_bg.png"
+
+        for src, dst in ((HAND_SRC, full_fg), (HAND_EMPTY, hand_fg)):
+            subprocess.run([
+                "magick", str(src),
+                "-colorspace", "Gray", "-level", "18%,100%", "-colorspace", "sRGB",
+                "-alpha", "set", "-fuzz", "5%", "-transparent", "black",
+                "-channel", "RGB", "-fill", acc, "-colorize", "25%", "+channel",
+                "-resize", f"{img_px}x{img_px}!", str(dst),
+            ], check=True)
+
+        subprocess.run(["magick", "-size", f"{img_px}x{img_px}", f"xc:{bg}", str(hand_fg), "-composite", str(hand_bg)], check=True)
+        subprocess.run(["magick", "-size", f"{img_px}x{img_px}", f"xc:{bg}", str(full_fg), "-composite", str(full_bg)], check=True)
+
+        frames = []
+        for i in range(n_rise):
+            p = i / (n_rise - 1)
+            eased = p * p * (3.0 - 2.0 * p)
+            y_off = round(img_px * (1.0 - eased))
+            fade = min(1.0, p / 0.35) if p < 0.35 else 1.0
+            fade = fade * fade * (3.0 - 2.0 * fade)
+            six = _to_sixel([
+                "magick", "-size", f"{img_px}x{img_px}", f"xc:{bg}",
+                "(", str(hand_fg), "-alpha", "set", "-channel", "A", "-evaluate", "multiply", f"{fade:.2f}", "+channel", ")",
+                "-geometry", f"+0+{y_off}", "-compose", "Over", "-composite", "sixel:-",
+            ])
+            (cdir / f"{i:02d}.six").write_text(six)
+            frames.append(six)
+
+        for j in range(n_word):
+            if j == n_word - 1:
+                six = _to_sixel(["magick", str(full_bg), "sixel:-"])
+            else:
+                p = (j + 1) / n_word
+                pct = round((p * p * (3.0 - 2.0 * p)) * 100)
+                six = _to_sixel([
+                    "magick", str(hand_bg), str(full_bg),
+                    "-compose", "Blend", "-define", f"compose:args={pct}", "-composite", "sixel:-",
+                ])
+            (cdir / f"{n_rise + j:02d}.six").write_text(six)
+            frames.append(six)
+        return frames
+
+
+def _ensure_reveal_frames(kind, src_path, wm_box, eyes, direction, img_px, t):
+    bg = t.get("background", "#090b09")
+    acc = t.get("green") or t.get("accent") or t.get("foreground", "#7a8756")
+    cross = t.get("orange") or t.get("red") or acc
+    key = hashlib.sha1(f"{theme_gen()}|{bg}|{acc}|{cross}|{img_px}|{kind}|r1".encode()).hexdigest()[:14]
+    cdir = CACHE_ROOT / kind / key
+    n_reveal, n_word = 24, 14
+    total_frames = n_reveal + n_word
+    if (cdir / f"{total_frames - 1:02d}.six").exists():
+        return [(cdir / f"{i:02d}.six").read_text() for i in range(total_frames)]
+
+    cdir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        full_bg, body_bg, mask = tmp / "full_bg.png", tmp / "body_bg.png", tmp / "mask.png"
+
+        _theme_remap(src_path, full_bg, img_px, t)
+
+        x0, x1 = round(img_px * wm_box[0]), round(img_px * wm_box[1])
+        y0, y1 = round(img_px * wm_box[2]), round(img_px * wm_box[3])
+        subprocess.run(["magick", str(full_bg), "-fill", bg, "-draw", f"rectangle {x0},{y0} {x1},{y1}", str(body_bg)], check=True)
+
+        if eyes:
+            _draw_red_eyes(full_bg, img_px, t, eyes[0], eyes[1], eyes[2])
+
+        frames = []
+        mid_x = img_px // 2
+        for i in range(n_reveal):
+            p = i / (n_reveal - 1)
+            eased = p * p * (3.0 - 2.0 * p)
+            fade = min(1.0, p / 0.35) if p < 0.35 else 1.0
+            fade = fade * fade * (3.0 - 2.0 * fade)
+            if direction == "center":
+                hw = max(1, round(mid_x * eased))
+                rect = f"rectangle {max(0, mid_x - hw)},0 {min(img_px, mid_x + hw)},{img_px}"
+                blur = "8x0"
+            elif direction == "down":
+                rect = f"rectangle 0,0 {img_px},{max(1, round(img_px * eased))}"
+                blur = "0x8"
+            else:  # "up"
+                rect = f"rectangle 0,{max(0, round(img_px * (1.0 - eased)))} {img_px},{img_px}"
+                blur = "0x8"
+            subprocess.run([
+                "magick", "-size", f"{img_px}x{img_px}", "xc:black",
+                "-fill", f"gray({round(fade * 100)}%)", "-draw", rect,
+                "-blur", blur, str(mask),
+            ], check=True)
+            six = _to_sixel([
+                "magick", "-size", f"{img_px}x{img_px}", f"xc:{bg}",
+                str(body_bg), str(mask), "-compose", "Over", "-composite", "sixel:-",
+            ])
+            (cdir / f"{i:02d}.six").write_text(six)
+            frames.append(six)
+
+        for j in range(n_word):
+            if j == n_word - 1:
+                six = _to_sixel(["magick", str(full_bg), "sixel:-"])
+            else:
+                p = (j + 1) / n_word
+                pct = round((p * p * (3.0 - 2.0 * p)) * 100)
+                six = _to_sixel([
+                    "magick", str(body_bg), str(full_bg),
+                    "-compose", "Blend", "-define", f"compose:args={pct}", "-composite", "sixel:-",
+                ])
+            (cdir / f"{n_reveal + j:02d}.six").write_text(six)
+            frames.append(six)
+        return frames
+
+
+def _parse_value(val):
+    tokens, sgr, pos = [], "", 0
+    for m in CSI.finditer(val):
+        for ch in val[pos:m.start()]:
+            tokens.append((ch, sgr))
+        seq = m.group(0)
+        if m.group(2) == "m":
+            sgr = "" if m.group(1) in ("", "0") else sgr + seq
+        pos = m.end()
+    for ch in val[pos:]:
+        tokens.append((ch, sgr))
+    return tokens
+
+
+def _render_decrypt_line(prefix, items, elapsed, flash, rng):
+    if items is None:
+        return prefix
+    buf = [prefix]
+    for ch, sgr, lock_t, is_swatch in items:
+        if lock_t < 0:
+            buf.append(("\x1b[0m" + sgr if sgr else "\x1b[0m") + ch)
+        elif is_swatch:
+            buf.append("\x1b[0m" + sgr + ch if elapsed >= lock_t else "\x1b[0;90m░")
+        elif elapsed >= lock_t:
+            buf.append(("\x1b[0m" + sgr if sgr else "\x1b[0m") + ch)
+        elif elapsed >= lock_t - 0.04:
+            buf.append("\x1b[0m" + flash + rng.choice(GLYPHS))
+        else:
+            buf.append("\x1b[0;90m" + rng.choice(GLYPHS))
+    buf.append("\x1b[0m")
+    return "".join(buf)
+
+
+def _sixel_decrypt(kind):
+    t = theme()
+    cw, ch = cell_size()
+    img_px = max(120, int(round((15.3 if kind in ("ghost", "noir", "giant") else 15.0) * ch)))
+    logo_cols = math.ceil(img_px / cw)
+    left_pad, right_pad = 2, 5
+    text_col = left_pad + logo_cols + right_pad + 1
+    shift = text_col - 1
+
+    if kind == "ghost":
+        frames = _ensure_reveal_frames("ghost", GHOST_SRC, (0.21, 0.79, 0.70, 0.84), ((0.375, 0.625), 0.3925, 0.008), "center", img_px, t)
+    elif kind == "noir":
+        frames = _ensure_reveal_frames("noir", NOIR_SRC, (0.155, 0.845, 0.595, 0.760), ((0.44, 0.56), 0.255, 0.007), "down", img_px, t)
+    elif kind == "giant":
+        frames = _ensure_reveal_frames("giant", GIANT_SRC, (0.225, 0.770, 0.750, 0.890), ((0.605, 0.655), 0.170, 0.006), "up", img_px, t)
+    else:
+        frames = _ensure_hand_frames(img_px, t)
+
+    proc = subprocess.run(["fastfetch", "--pipe", "false", "--logo", "none"], capture_output=True, text=True)
+    raw_lines = proc.stdout.replace("\x1b[?7l", "").replace("\x1b[?7h", "").splitlines()
+    if not raw_lines:
+        return
+
+    lines = [G_JUMP.sub(lambda m: f"\x1b[{int(m.group(1) or 1) + shift}G", ln) for ln in raw_lines]
+    try:
+        flash = fg(rgb(t.get("accent") or t.get("bright_blue") or t.get("foreground", "#ffffff")))
+    except ValueError:
+        flash = "\x1b[36m"
+
+    parsed, max_lock, row_num = [], 0.0, 0
+    for line in lines:
+        jumps = list(G_JUMP.finditer(line))
+        if not jumps:
+            parsed.append((line, None))
+            continue
+        split_at = jumps[-1].end()
+        prefix, tokens = line[:split_at], _parse_value(line[split_at:])
+        row_delay = 0.95 + row_num * 0.055
+        row_num += 1
+        scram_idx, items, last_lock = 0, [], row_delay + 0.16
+        for ch_c, sgr in tokens:
+            if ch_c in " []·" or ch_c.isspace():
+                items.append((ch_c, sgr, -1.0, False))
+            elif ch_c == "▀":
+                items.append((ch_c, sgr, last_lock + 0.05, True))
+            else:
+                lt = row_delay + 0.16 + scram_idx * 0.024
+                last_lock = lt
+                scram_idx += 1
+                items.append((ch_c, sgr, lt, False))
+                max_lock = max(max_lock, lt)
+        parsed.append((prefix, items))
+
+    n = max(len(lines), 16)
+    reserve = n + 2
+    rng = random.Random()
+    sys.stdout.write("\x1b[?25l" + "\n" * reserve + f"\x1b[{reserve}A\r\x1b7")
+    sys.stdout.flush()
+
+    last_frame = -1
+    try:
+        start = time.monotonic()
+        while True:
+            elapsed = time.monotonic() - start
+            if elapsed < 0.96:
+                fi = min(23, int(elapsed / 0.04))
+            elif elapsed < 1.10:
+                fi = 23
+            elif elapsed < 1.75:
+                fi = min(37, 24 + int((elapsed - 1.10) / 0.046))
+            else:
+                fi = 37
+
+            buf = []
+            if fi != last_frame:
+                buf.append(f"\x1b8\x1b[1B\x1b[{left_pad + 1}G" + frames[fi])
+                last_frame = fi
+            for idx, (prefix, items) in enumerate(parsed):
+                if not prefix and items is None:
+                    continue
+                down = f"\x1b[{idx}B" if idx else ""
+                buf.append(f"\x1b8{down}\x1b[{text_col}G" + _render_decrypt_line(prefix, items, elapsed, flash, rng))
+            sys.stdout.write("".join(buf))
+            sys.stdout.flush()
+            if elapsed >= max(max_lock + 0.06, 1.80):
+                break
+            time.sleep(0.032)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        buf = []
+        if last_frame != len(frames) - 1:
+            buf.append(f"\x1b8\x1b[1B\x1b[{left_pad + 1}G" + frames[-1])
+        for idx, line in enumerate(lines):
+            if not line:
+                continue
+            down = f"\x1b[{idx}B" if idx else ""
+            buf.append(f"\x1b8{down}\x1b[{text_col}G{line}\x1b[0m")
+        buf.append(f"\x1b8\x1b[{n}B\r\x1b[?25h")
+        sys.stdout.write("".join(buf))
+        sys.stdout.flush()
+
+
+def decrypt():
+    term = os.environ.get("TERM", "")
+    mode = get_logo_mode()
+    sixel_ok = shutil.which("magick") and any(k in term for k in ("foot", "kitty", "wezterm", "xterm"))
+    assets = {"hand": HAND_SRC, "ghost": GHOST_SRC, "noir": NOIR_SRC, "giant": GIANT_SRC}
+    if mode in assets and assets[mode].exists() and sixel_ok:
+        try:
+            _sixel_decrypt(mode)
+            return
+        except Exception:
+            pass
+
+    proc = subprocess.run(["fastfetch", "--pipe", "false"], capture_output=True, text=True)
+    lines = proc.stdout.replace("\x1b[?7l", "").replace("\x1b[?7h", "").splitlines()
+    if not lines:
+        return
+
+    t = theme()
+    try:
+        flash = fg(rgb(t.get("accent") or t.get("bright_blue") or t.get("foreground", "#ffffff")))
+    except ValueError:
+        flash = "\x1b[36m"
+
+    parsed, max_lock, row_num = [], 0.0, 0
+    for line in lines:
+        jumps = list(G_JUMP.finditer(line))
+        if not jumps:
+            parsed.append((line, None))
+            continue
+        split_at = jumps[-1].end()
+        prefix, tokens = line[:split_at], _parse_value(line[split_at:])
+        row_delay = row_num * 0.025
+        row_num += 1
+        scram_idx, items, last_lock = 0, [], row_delay + 0.14
+        for ch, sgr in tokens:
+            if ch in " []·" or ch.isspace():
+                items.append((ch, sgr, -1.0, False))
+            elif ch == "▀":
+                items.append((ch, sgr, last_lock + 0.03, True))
+            else:
+                lt = row_delay + 0.14 + scram_idx * 0.014
+                last_lock = lt
+                scram_idx += 1
+                items.append((ch, sgr, lt, False))
+                max_lock = max(max_lock, lt)
+        parsed.append((prefix, items))
+
+    n = len(lines)
+    reserve = n + 2
+    rng = random.Random()
+    sys.stdout.write("\x1b[?25l" + "\n" * reserve + f"\x1b[{reserve}A\r\x1b7")
+    sys.stdout.flush()
+    try:
+        start = time.monotonic()
+        while True:
+            elapsed = time.monotonic() - start
+            if elapsed >= max_lock + 0.05:
+                break
+            out_lines = [_render_decrypt_line(p, it, elapsed, flash, rng) for p, it in parsed]
+            sys.stdout.write("\x1b8" + "\n".join(out_lines) + "\n")
+            sys.stdout.flush()
+            time.sleep(0.025)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        sys.stdout.write("\x1b8" + "\n".join(lines) + "\n\x1b[?25h")
+        sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "logo"
+    if cmd == "decrypt":
+        decrypt()
+    elif cmd == "toggle":
+        cur = get_logo_mode()
+        set_logo_mode(MODES[(MODES.index(cur) + 1) % len(MODES)])
+    elif cmd == "use" and len(sys.argv) > 2:
+        set_logo_mode(sys.argv[2])
+    else:
+        logo()
