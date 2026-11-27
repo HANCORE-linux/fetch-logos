@@ -10,6 +10,8 @@ Opinionated for **Omarchy · Arch Linux · CachyOS · NixOS · Ubuntu**
 
 <br>
 
+### In action
+
 ![Demo](assets/demo.gif)
 
 </div>
