@@ -69,12 +69,32 @@ def fg(c):
     return f"\x1b[38;2;{c[0]};{c[1]};{c[2]}m"
 
 
+DEFAULT_THEME = {
+    "background": "#1a1b26",
+    "foreground": "#a9b1d6",
+    "bright_foreground": "#c0caf5",
+    "muted": "#414868",
+    "accent": "#7aa2f7",
+    "blue": "#7aa2f7",
+    "bright_blue": "#7da6ff",
+    "green": "#9ece6a",
+    "cyan": "#449dab",
+    "bright_cyan": "#0db9d7",
+    "orange": "#eb927b",
+    "red": "#f7768e",
+    "bright_red": "#ff7a93",
+}
+
+
 def theme():
-    try:
-        with open(THEME, "rb") as f:
-            return tomllib.load(f)
-    except (OSError, tomllib.TOMLDecodeError):
-        return {}
+    for path in (Path.home() / ".config/fastfetch/palette.toml", THEME):
+        try:
+            with open(path, "rb") as f:
+                data = tomllib.load(f)
+                return {**DEFAULT_THEME, **data}
+        except (OSError, tomllib.TOMLDecodeError):
+            continue
+    return dict(DEFAULT_THEME)
 
 
 def theme_gen():

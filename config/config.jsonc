@@ -25,14 +25,14 @@
       "type": "command",
       "key": "{#90}[{#34}os{#90}]",
       "keyColor": "blue",
-      "text": "echo \"omarchy $(omarchy-version)\"",
+      "text": "if command -v omarchy-version >/dev/null 2>&1; then echo \"omarchy $(omarchy-version)\"; else . /etc/os-release 2>/dev/null; echo \"${PRETTY_NAME:-linux}\" | tr '[:upper:]' '[:lower:]'; fi",
       "format": "{#90}[{#}{result}{#90}]"
     },
     {
       "type": "command",
       "key": "{#90}[{#35}age{#90}]",
       "keyColor": "magenta",
-      "text": "echo \"$(( ($(date +%s) - $(stat -c %W /)) / 86400 )) days\"",
+      "text": "b=$(stat -c %W / 2>/dev/null); [ \"${b:-0}\" -gt 0 ] 2>/dev/null || b=$(stat -c %W /var/log 2>/dev/null); [ \"${b:-0}\" -gt 0 ] 2>/dev/null || b=$(stat -c %Y /etc/machine-id 2>/dev/null || date +%s); echo \"$(( ($(date +%s) - b) / 86400 )) days\"",
       "format": "{#90}[{#}{result}{#90}]"
     },
     {
@@ -43,11 +43,10 @@
       "format": "{#90}[{#}{result}{#90}]"
     },
     {
-      "type": "command",
+      "type": "wm",
       "key": "{#90}[{#34}wm{#90}]",
       "keyColor": "blue",
-      "text": "echo \"hyprland $(hyprctl -j version | jq -r .version)\"",
-      "format": "{#90}[{#}{result}{#90}]"
+      "format": "{#90}[{#}{pretty-name}{?version} {version}{?}{#90}]"
     },
     {
       "type": "terminal",
@@ -71,7 +70,7 @@
       "type": "command",
       "key": "{#90}[{#34}theme{#90}]",
       "keyColor": "blue",
-      "text": "printf '%s  ' \"$(cat ~/.local/state/omarchy/current/theme.name)\"; for i in 1 2 3 4 5 6; do printf '\\e[3%d;10%dm▀' \"$i\" \"$i\"; done; printf '\\e[0m'",
+      "text": "if [ -r \"$HOME/.local/state/omarchy/current/theme.name\" ]; then name=$(cat \"$HOME/.local/state/omarchy/current/theme.name\"); else name=\"palette\"; fi; printf '%s  ' \"$name\"; for i in 1 2 3 4 5 6; do printf '\\e[3%d;10%dm▀' \"$i\" \"$i\"; done; printf '\\e[0m'",
       "format": "{#90}[{#}{result}{#90}]"
     },
     "break",
@@ -83,11 +82,10 @@
       "format": "{#90}[{#}{result}{#90}]"
     },
     {
-      "type": "command",
+      "type": "gpu",
       "key": "{#90}[{#32}gpu{#90}]",
       "keyColor": "green",
-      "text": "lspci -mm 2>/dev/null | awk -F'\"' '$2 ~ /VGA|3D|Display/ {print $6; exit}' | sed -E 's/.*\\[(.*)\\].*/\\1/; s/^(GeForce|Radeon) //'",
-      "format": "{#90}[{#}{result}{#90}]"
+      "format": "{#90}[{#}{name}{#90}]"
     },
     {
       "type": "command",

@@ -53,7 +53,10 @@ add_shell_hook "$HOME/.zshrc"
 rm -rf "$CACHE_DIR"
 
 echo "Installed omarchy-fetch-logos."
+if ! command -v fastfetch >/dev/null 2>&1; then
+  echo "Note: install fastfetch first (Arch/CachyOS: sudo pacman -S fastfetch | Ubuntu: sudo apt install fastfetch | NixOS: pkgs.fastfetch)."
+fi
 if ! command -v magick >/dev/null 2>&1; then
-  echo "Note: install imagemagick (sudo pacman -S imagemagick) for Sixel logos (hand/ghost/noir/giant)."
+  echo "Note: install imagemagick for Sixel logos (Arch/CachyOS: sudo pacman -S imagemagick | Ubuntu: sudo apt install imagemagick | NixOS: pkgs.imagemagick)."
 fi
 echo "Run 'fastfetch' (or 'fastfetch hand|ghost|noir|giant|omarchy|toggle')."
