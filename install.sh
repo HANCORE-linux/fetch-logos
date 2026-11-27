@@ -23,6 +23,29 @@ cp -f "$REPO_DIR/shell/fastfetch.fish" "$DATA_DIR/shell/fastfetch.fish"
 # Remember repo path for update.sh
 printf '%s\n' "$REPO_DIR" > "$DATA_DIR/repo-path"
 
+# Detect distro (or allow explicit override: ./install.sh arch|cachyos|nixos|ubuntu|omarchy)
+detect_distro() {
+  if [[ -n "${1:-}" && -f "$REPO_DIR/config/${1}.jsonc" ]]; then
+    echo "$1"
+    return
+  fi
+  if command -v omarchy-version >/dev/null 2>&1; then
+    echo "omarchy"
+    return
+  fi
+  if [[ -r /etc/os-release ]]; then
+    local id
+    id=$(. /etc/os-release && printf '%s' "${ID:-}" | tr '[:upper:]' '[:lower:]')
+    case "$id" in
+      cachyos|nixos|ubuntu|arch) echo "$id"; return ;;
+    esac
+  fi
+  echo "arch"
+}
+
+DISTRO="$(detect_distro "${1:-}")"
+SRC_CFG="$REPO_DIR/config/${DISTRO}.jsonc"
+
 # Back up any pre-existing user fastfetch config once (never touches /etc/fastfetch)
 if [[ -L "$FF_CFG" && ! -w "$FF_CFG" ]]; then
   echo "Note: $FF_CFG is a read-only symlink (e.g. NixOS Home Manager) — skipped overwriting it."
@@ -30,7 +53,7 @@ else
   if [[ -f "$FF_CFG" && ! -f "$FF_BAK" ]] && ! grep -q "omarchy-fetch-logos/bin/pixelmark" "$FF_CFG" 2>/dev/null; then
     cp "$FF_CFG" "$FF_BAK"
   fi
-  cp -f "$REPO_DIR/config/config.jsonc" "$FF_CFG"
+  cp -f "$SRC_CFG" "$FF_CFG"
 fi
 
 # Install Fish function if Fish is installed or configured

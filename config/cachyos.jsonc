@@ -1,0 +1,110 @@
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "logo": {
+    "type": "command-raw",
+    "source": "~/.local/share/omarchy-fetch-logos/bin/pixelmark logo",
+    "padding": { "top": 1, "left": 2, "right": 5 }
+  },
+  "display": {
+    "separator": "",
+    "brightColor": false,
+    "key": { "width": 12 },
+    "color": { "keys": "90" }
+  },
+  "modules": [
+    "break",
+    {
+      "type": "command",
+      "key": "{#90}[{#34}os{#90}]",
+      "keyColor": "blue",
+      "text": "echo \"cachyos\"",
+      "format": "{#90}[{#}{result}{#90}]"
+    },
+    {
+      "type": "command",
+      "key": "{#90}[{#35}age{#90}]",
+      "keyColor": "magenta",
+      "text": "b=$(stat -c %W / 2>/dev/null); [ \"${b:-0}\" -gt 0 ] 2>/dev/null || b=$(stat -c %Y /etc/machine-id 2>/dev/null || date +%s); echo \"$(( ($(date +%s) - b) / 86400 )) days\"",
+      "format": "{#90}[{#}{result}{#90}]"
+    },
+    {
+      "type": "command",
+      "key": "{#90}[{#34}kernel{#90}]",
+      "keyColor": "blue",
+      "text": "uname -r | cut -d- -f1-2",
+      "format": "{#90}[{#}{result}{#90}]"
+    },
+    {
+      "type": "wm",
+      "key": "{#90}[{#34}wm{#90}]",
+      "keyColor": "blue",
+      "format": "{#90}[{#}{pretty-name}{?version} {version}{?}{#90}]"
+    },
+    {
+      "type": "terminal",
+      "key": "{#90}[{#34}term{#90}]",
+      "keyColor": "blue",
+      "format": "{#90}[{#}{process-name}{#90}]"
+    },
+    {
+      "type": "packages",
+      "key": "{#90}[{#34}pkgs{#90}]",
+      "keyColor": "blue",
+      "format": "{#90}[{#}{all}{#90}]"
+    },
+    {
+      "type": "uptime",
+      "key": "{#90}[{#35}up{#90}]",
+      "keyColor": "magenta",
+      "format": "{#90}[{#}{?days}{days}d {?}{hours}h {minutes}m{#90}]"
+    },
+    {
+      "type": "command",
+      "key": "{#90}[{#34}colors{#90}]",
+      "keyColor": "blue",
+      "text": "printf 'palette  '; for i in 1 2 3 4 5 6; do printf '\\033[3%d;10%dm▀' \"$i\" \"$i\"; done; printf '\\033[0m'",
+      "format": "{#90}[{#}{result}{#90}]"
+    },
+    "break",
+    {
+      "type": "command",
+      "key": "{#90}[{#32}cpu{#90}]",
+      "keyColor": "green",
+      "text": "name=$(sed -n 's/^model name[^:]*: //p' /proc/cpuinfo | head -1 | sed -E 's/\\((R|TM)\\)//g; s/ CPU.*//; s/ @.*//; s/ [0-9]+-Core Processor.*//; s/^(Intel|AMD) //; s/^Core //'); printf '%s \\033[90m·\\033[0m %s threads' \"$name\" \"$(nproc)\"",
+      "format": "{#90}[{#}{result}{#90}]"
+    },
+    {
+      "type": "gpu",
+      "key": "{#90}[{#32}gpu{#90}]",
+      "keyColor": "green",
+      "format": "{#90}[{#}{name}{#90}]"
+    },
+    {
+      "type": "command",
+      "key": "{#90}[{#32}ram{#90}]",
+      "keyColor": "green",
+      "text": "free -b | awk '/^Mem:/ {p=$3*100/$2; c=(p>=80?91:(p>=60?33:32)); printf \"%.1f / %.1f GiB  \\033[%dm%.0f%%\\033[0m\", $3/2^30, $2/2^30, c, p}'",
+      "format": "{#90}[{#}{result}{#90}]"
+    },
+    {
+      "type": "command",
+      "key": "{#90}[{#32}root{#90}]",
+      "keyColor": "green",
+      "text": "df -B1 --output=used,size / | awk 'NR==2 {p=$1*100/$2; c=(p>=80?91:(p>=60?33:32)); printf \"%.0f / %.0f GiB  \\033[%dm%.0f%%\\033[0m\", $1/2^30, $2/2^30, c, p}'",
+      "format": "{#90}[{#}{result}{#90}]"
+    },
+    {
+      "type": "command",
+      "key": "{#90}[{#32}drives{#90}]",
+      "keyColor": "green",
+      "text": "lsblk -dn -b -o NAME,TYPE,ROTA,RM,SIZE,TRAN | awk '$2==\"disk\" && $1 !~ /^zram/ && $4==0 {print $5, ($6==\"nvme\" ? \"nvme\" : ($3==1 ? \"hdd\" : \"ssd\"))}' | sort -k1 -rn | awk '{g=$1/2^30; sz=(g>=1024 ? sprintf(\"%.1fT\", g/1024) : sprintf(\"%.0fG\", g)); out=(NR>1 ? out\" \\033[90m·\\033[0m \" : \"\") sz \" \\033[36m\" $2 \"\\033[0m\"} END {printf \"%s\", out}'",
+      "format": "{#90}[{#}{result}{#90}]"
+    },
+    {
+      "type": "display",
+      "key": "{#90}[{#32}display{#90}]",
+      "keyColor": "green",
+      "format": "{#90}[{#}{width}x{height} {#90}·{#} {refresh-rate} Hz{#90}]"
+    }
+  ]
+}
