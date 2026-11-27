@@ -10,10 +10,6 @@ Opinionated for **Omarchy · Arch Linux · CachyOS · NixOS · Ubuntu**
 
 <br>
 
-<sub>Adapts live to Omarchy's active theme (or <code>~/.config/fastfetch/palette.toml</code> on other distros) and auto-detects your distro.</sub>
-
-<br>
-
 ![Demo](assets/demo.gif)
 
 </div>
@@ -21,6 +17,7 @@ Opinionated for **Omarchy · Arch Linux · CachyOS · NixOS · Ubuntu**
 ## Requirements
 
 - `fastfetch`, `python3`, `imagemagick` (for Sixel logos in `foot` / `kitty` / `wezterm`; falls back to ASCII logo otherwise)
+- Auto-detects your distro and adapts live to Omarchy's active theme (or `~/.config/fastfetch/palette.toml` on other distros)
 
 ```bash
 # Arch Linux / CachyOS
