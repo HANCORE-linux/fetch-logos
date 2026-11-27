@@ -68,6 +68,15 @@ class TestPixelmarkUnit(unittest.TestCase):
             os.environ.clear()
             os.environ.update(saved)
 
+    def test_da1_sixel_probe_parsing(self):
+        """DA1 Primary Device Attributes probe detects Sixel (attr 4) even when foot sets TERM=xterm-256color."""
+        self.assertIs(self.pm._parse_da1_sixel(b"\x1b[?62;4;22;28c"), True)   # foot
+        self.assertIs(self.pm._parse_da1_sixel(b"\x1b[?65;4;6;18;22c"), True)  # wezterm
+        self.assertIs(self.pm._parse_da1_sixel(b"\x1b[?62;22c"), False)        # ghostty
+        self.assertIs(self.pm._parse_da1_sixel(b"\x1b[?62;c"), False)          # kitty
+        self.assertIs(self.pm._parse_da1_sixel(b"\x1b[?6c"), False)            # alacritty
+        self.assertIs(self.pm._parse_da1_sixel(b"incomplete"), None)
+
     def test_cell_size_invalid_override_does_not_crash(self):
         """F-08: Malformed PIXELMARK_CELL must fall back cleanly instead of raising ValueError."""
         saved = os.environ.get("PIXELMARK_CELL")

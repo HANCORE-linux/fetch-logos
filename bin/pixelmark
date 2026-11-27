@@ -8,6 +8,7 @@ import math
 import os
 import random
 import re
+import select
 import shutil
 import struct
 import subprocess
@@ -978,6 +979,55 @@ def _magick_supports_sixel():
     return False
 
 
+def _parse_da1_sixel(buf):
+    m = re.search(rb"\x1b\[\?([0-9;]*)c", buf)
+    if not m:
+        return None
+    attrs = m.group(1).decode("ascii", errors="ignore").split(";")
+    return "4" in attrs
+
+
+def _query_terminal_sixel(timeout=0.08):
+    if not sys.stdout.isatty():
+        return None
+    try:
+        fd = os.open("/dev/tty", os.O_RDWR | os.O_NOCTTY)
+    except OSError:
+        return None
+    old = None
+    try:
+        old = termios.tcgetattr(fd)
+        new = termios.tcgetattr(fd)
+        new[3] &= ~(termios.ICANON | termios.ECHO)
+        new[6][termios.VMIN] = 0
+        new[6][termios.VTIME] = 0
+        termios.tcsetattr(fd, termios.TCSANOW, new)
+        os.write(fd, b"\x1b[c")
+        buf = b""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            r, _, _ = select.select([fd], [], [], max(0.0, deadline - time.monotonic()))
+            if not r:
+                break
+            chunk = os.read(fd, 64)
+            if not chunk:
+                break
+            buf += chunk
+            res = _parse_da1_sixel(buf)
+            if res is not None:
+                return res
+    except OSError:
+        return None
+    finally:
+        if old is not None:
+            try:
+                termios.tcsetattr(fd, termios.TCSANOW, old)
+            except OSError:
+                pass
+        os.close(fd)
+    return None
+
+
 def _supports_sixel():
     override = os.environ.get("PIXELMARK_SIXEL", "").strip().lower()
     if override in ("0", "false", "no", "off"):
@@ -986,6 +1036,9 @@ def _supports_sixel():
         return True
     if os.environ.get("TMUX"):
         return False
+    probed = _query_terminal_sixel()
+    if probed is not None:
+        return probed
     term = (os.environ.get("TERM", "") + " " + os.environ.get("TERM_PROGRAM", "")).lower()
     if any(k in term for k in ("foot", "wezterm", "mlterm", "contour", "mintty")):
         return True
