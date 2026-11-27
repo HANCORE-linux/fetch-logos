@@ -4,19 +4,19 @@ fastfetch() {
     if [[ $# -eq 1 ]]; then
       case "$1" in
         toggle)
-          "$pm" toggle
+          "$pm" toggle || return $?
           "$pm" decrypt
-          return
+          return $?
           ;;
         hand|ghost|skull|noir|operator|giant|mecha|city|mark|omarchy)
-          "$pm" use "$1"
+          "$pm" use "$1" || return $?
           "$pm" decrypt
-          return
+          return $?
           ;;
       esac
     elif [[ $# -eq 0 ]]; then
       "$pm" decrypt
-      return
+      return $?
     fi
   fi
   command fastfetch "$@"

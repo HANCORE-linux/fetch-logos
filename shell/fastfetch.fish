@@ -4,17 +4,17 @@ function fastfetch --wraps=fastfetch
         if test (count $argv) -eq 1
             switch $argv[1]
                 case toggle
-                    "$pm" toggle
+                    "$pm" toggle; or return $status
                     "$pm" decrypt
-                    return
+                    return $status
                 case hand ghost skull noir operator giant mecha city mark omarchy
-                    "$pm" use $argv[1]
+                    "$pm" use $argv[1]; or return $status
                     "$pm" decrypt
-                    return
+                    return $status
             end
         else if test (count $argv) -eq 0
             "$pm" decrypt
-            return
+            return $status
         end
     end
     command fastfetch $argv

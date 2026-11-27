@@ -70,7 +70,7 @@
       "type": "command",
       "key": "{#90}[{#32}cpu{#90}]",
       "keyColor": "green",
-      "text": "name=$(sed -n 's/^model name[^:]*: //p' /proc/cpuinfo | head -1 | sed -E 's/\\((R|TM)\\)//g; s/ CPU.*//; s/ @.*//; s/ [0-9]+-Core Processor.*//; s/^(Intel|AMD) //; s/^Core //'); printf '%s \\033[90m·\\033[0m %s threads' \"$name\" \"$(nproc)\"",
+      "text": "name=$(sed -n 's/^model name[^:]*: //p; s/^Model[^:]*: //p; s/^Hardware[^:]*: //p' /proc/cpuinfo | head -1 | sed -E 's/\\((R|TM)\\)//g; s/ CPU.*//; s/ @.*//; s/ [0-9]+-Core Processor.*//; s/^(Intel|AMD) //; s/^Core //'); [ -n \"$name\" ] || name=$(lscpu 2>/dev/null | sed -n 's/^Model name:[[:space:]]*//p' | head -1); [ -n \"$name\" ] || name=$(uname -m); printf '%s \\033[90m·\\033[0m %s threads' \"$name\" \"$(nproc)\"",
       "format": "{#90}[{#}{result}{#90}]"
     },
     {

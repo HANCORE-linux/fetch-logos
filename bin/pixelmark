@@ -209,20 +209,41 @@ PIXEL_FONT = {
 }
 
 
+def _parse_os_release(path=Path("/etc/os-release")):
+    fields = {}
+    try:
+        for raw_line in path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            fields[k.strip().upper()] = v.strip().strip('"').strip("'").lower()
+    except OSError:
+        return {}
+    return fields
+
+
 def detect_distro():
     override = os.environ.get("PIXELMARK_DISTRO", "").strip().lower()
     if override in DISTRO_WORDS:
         return override
-    if shutil.which("omarchy-version"):
-        return "omarchy"
     try:
-        txt = Path("/etc/os-release").read_text(encoding="utf-8").lower()
-        for key in ("cachyos", "nixos", "ubuntu", "arch"):
-            if f"id={key}" in txt or f'id="{key}"' in txt:
-                return key
+        saved = (DATA_DIR / "distro").read_text(encoding="utf-8").strip().lower()
+        if saved in DISTRO_WORDS:
+            return saved
     except OSError:
         pass
-    return "omarchy"
+    if shutil.which("omarchy-version"):
+        return "omarchy"
+    fields = _parse_os_release()
+    os_id = fields.get("ID", "")
+    if os_id in ("cachyos", "nixos", "ubuntu", "arch", "omarchy"):
+        return os_id
+    id_like = fields.get("ID_LIKE", "").split()
+    for key in ("cachyos", "nixos", "ubuntu", "arch"):
+        if key in id_like:
+            return key
+    return "arch"
 LEFT = " ▏▎▍▌▋▊▉█"
 RIGHT = " ▕🮇🮈▐🮉🮊🮋█"
 CSI = re.compile(r"\x1b\[([0-9;?]*)([A-Za-z])")
@@ -299,10 +320,14 @@ def theme_gen():
 
 
 def cell_size():
-    override = os.environ.get("PIXELMARK_CELL", "")
-    if "x" in override:
-        w, h = (float(v) for v in override.split("x", 1))
-        return w, h
+    override = os.environ.get("PIXELMARK_CELL", "").strip()
+    if "x" in override.lower():
+        try:
+            w, h = (float(v) for v in override.lower().split("x", 1))
+            if w > 0 and h > 0:
+                return w, h
+        except ValueError:
+            pass
     try:
         with open("/dev/tty", "rb") as tty:
             rows, cols, xpix, ypix = struct.unpack("HHHH", fcntl.ioctl(tty, termios.TIOCGWINSZ, b"\0" * 8))
@@ -545,147 +570,228 @@ def _draw_distro_wordmark(img_path, box, word, img_px, t, align_bottom=False):
     subprocess.run(cmd, check=True)
 
 
+CACHE_MAX_ENTRIES = 6
+CACHE_THEME_KEYS = (
+    "background", "foreground", "bright_foreground", "muted",
+    "accent", "blue", "bright_blue", "green", "cyan", "bright_cyan",
+    "orange", "red", "bright_red",
+)
+
+
+def _cache_key(kind, distro, img_px, t, asset_paths):
+    parts = [kind, distro, str(img_px), theme_gen(), str(MAGICK or ""), "v5"]
+    for k in CACHE_THEME_KEYS:
+        parts.append(f"{k}={str(t.get(k, '')).strip().lower()}")
+    for p in asset_paths:
+        if p and p.exists():
+            st = p.stat()
+            parts.append(f"{p.name}:{st.st_size}:{st.st_mtime_ns}")
+    return hashlib.sha1("|".join(parts).encode("utf-8")).hexdigest()[:16]
+
+
+def _prune_cache(mode_dir, keep=CACHE_MAX_ENTRIES):
+    try:
+        entries = [
+            d for d in mode_dir.iterdir()
+            if d.is_dir() and not d.name.startswith(".")
+        ]
+        entries.sort(key=lambda d: d.stat().st_mtime, reverse=True)
+        for old in entries[keep:]:
+            shutil.rmtree(old, ignore_errors=True)
+    except OSError:
+        pass
+
+
+def _read_cached_frames(cdir, total_frames):
+    if not (cdir / ".complete").exists():
+        return None
+    frames = []
+    for i in range(total_frames):
+        fp = cdir / f"{i:02d}.six"
+        if not fp.exists():
+            return None
+        data = fp.read_text(encoding="ascii", errors="ignore")
+        if not data:
+            return None
+        frames.append(data)
+    try:
+        os.utime(cdir, None)
+    except OSError:
+        pass
+    return frames
+
+
+def _build_cached_frames(kind, key, total_frames, build_fn):
+    mode_dir = CACHE_ROOT / kind
+    cdir = mode_dir / key
+    cached = _read_cached_frames(cdir, total_frames)
+    if cached is not None:
+        return cached
+
+    mode_dir.mkdir(parents=True, exist_ok=True)
+    lock_path = mode_dir / f".{key}.lock"
+    with open(lock_path, "w") as lock_f:
+        fcntl.flock(lock_f, fcntl.LOCK_EX)
+        cached = _read_cached_frames(cdir, total_frames)
+        if cached is not None:
+            return cached
+
+        stage_dir = Path(tempfile.mkdtemp(prefix=f".tmp-{key}-", dir=str(mode_dir)))
+        try:
+            frames = build_fn(stage_dir)
+            if len(frames) != total_frames or any(not f for f in frames):
+                raise RuntimeError("Incomplete Sixel frame render")
+            (stage_dir / ".complete").write_text("ok\n", encoding="ascii")
+            if cdir.exists():
+                shutil.rmtree(cdir, ignore_errors=True)
+            os.replace(stage_dir, cdir)
+            _prune_cache(mode_dir)
+            return frames
+        except Exception:
+            shutil.rmtree(stage_dir, ignore_errors=True)
+            raise
+
+
 def _ensure_hand_frames(img_px, t):
     distro = detect_distro()
     bg = t.get("background", "#000000")
     acc = t.get("accent") or t.get("blue") or t.get("foreground", "#ffffff")
-    key = hashlib.sha1(f"{distro}|{theme_gen()}|{bg}|{acc}|{img_px}|h4".encode()).hexdigest()[:14]
-    cdir = CACHE_ROOT / "hand" / key
+    key = _cache_key("hand", distro, img_px, t, (HAND_SRC, HAND_EMPTY))
     n_rise, n_word = 24, 14
     total_frames = n_rise + n_word
-    if (cdir / f"{total_frames - 1:02d}.six").exists():
-        return [(cdir / f"{i:02d}.six").read_text() for i in range(total_frames)]
 
-    cdir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as td:
-        tmp = Path(td)
-        full_fg, hand_fg = tmp / "full_fg.png", tmp / "hand_fg.png"
-        hand_bg, full_bg = tmp / "hand_bg.png", tmp / "full_bg.png"
+    def build(out_dir):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            full_fg, hand_fg = tmp / "full_fg.png", tmp / "hand_fg.png"
+            hand_bg, full_bg = tmp / "hand_bg.png", tmp / "full_bg.png"
 
-        for src, dst in ((HAND_SRC, full_fg), (HAND_EMPTY, hand_fg)):
-            subprocess.run([
-                MAGICK, str(src),
-                "-colorspace", "Gray", "-level", "18%,100%", "-colorspace", "sRGB",
-                "-alpha", "set", "-fuzz", "5%", "-transparent", "black",
-                "-channel", "RGB", "-fill", acc, "-colorize", "25%", "+channel",
-                "-resize", f"{img_px}x{img_px}!", str(dst),
-            ], check=True)
+            for src, dst in ((HAND_SRC, full_fg), (HAND_EMPTY, hand_fg)):
+                subprocess.run([
+                    MAGICK, str(src),
+                    "-colorspace", "Gray", "-level", "18%,100%", "-colorspace", "sRGB",
+                    "-alpha", "set", "-fuzz", "5%", "-transparent", "black",
+                    "-channel", "RGB", "-fill", acc, "-colorize", "25%", "+channel",
+                    "-resize", f"{img_px}x{img_px}!", str(dst),
+                ], check=True)
 
-        subprocess.run([MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}", str(hand_fg), "-composite", str(hand_bg)], check=True)
-        if distro == "omarchy":
-            subprocess.run([MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}", str(full_fg), "-composite", str(full_bg)], check=True)
-        else:
-            shutil.copy2(hand_bg, full_bg)
-            _draw_distro_wordmark(full_bg, (0.130, 0.890, 0.178, 0.368), DISTRO_WORDS[distro], img_px, t, align_bottom=True)
-
-        frames = []
-        for i in range(n_rise):
-            p = i / (n_rise - 1)
-            eased = p * p * (3.0 - 2.0 * p)
-            y_off = round(img_px * (1.0 - eased))
-            fade = min(1.0, p / 0.35) if p < 0.35 else 1.0
-            fade = fade * fade * (3.0 - 2.0 * fade)
-            six = _to_sixel([
-                MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}",
-                "(", str(hand_fg), "-alpha", "set", "-channel", "A", "-evaluate", "multiply", f"{fade:.2f}", "+channel", ")",
-                "-geometry", f"+0+{y_off}", "-compose", "Over", "-composite", "sixel:-",
-            ])
-            (cdir / f"{i:02d}.six").write_text(six)
-            frames.append(six)
-
-        for j in range(n_word):
-            if j == n_word - 1:
-                six = _to_sixel([MAGICK, str(full_bg), "sixel:-"])
+            subprocess.run([MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}", str(hand_fg), "-composite", str(hand_bg)], check=True)
+            if distro == "omarchy":
+                subprocess.run([MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}", str(full_fg), "-composite", str(full_bg)], check=True)
             else:
-                p = (j + 1) / n_word
-                pct = round((p * p * (3.0 - 2.0 * p)) * 100)
+                shutil.copy2(hand_bg, full_bg)
+                _draw_distro_wordmark(full_bg, (0.130, 0.890, 0.178, 0.368), DISTRO_WORDS[distro], img_px, t, align_bottom=True)
+
+            frames = []
+            for i in range(n_rise):
+                p = i / (n_rise - 1)
+                eased = p * p * (3.0 - 2.0 * p)
+                y_off = round(img_px * (1.0 - eased))
+                fade = min(1.0, p / 0.35) if p < 0.35 else 1.0
+                fade = fade * fade * (3.0 - 2.0 * fade)
                 six = _to_sixel([
-                    MAGICK, str(hand_bg), str(full_bg),
-                    "-compose", "Blend", "-define", f"compose:args={pct}", "-composite", "sixel:-",
+                    MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}",
+                    "(", str(hand_fg), "-alpha", "set", "-channel", "A", "-evaluate", "multiply", f"{fade:.2f}", "+channel", ")",
+                    "-geometry", f"+0+{y_off}", "-compose", "Over", "-composite", "sixel:-",
                 ])
-            (cdir / f"{n_rise + j:02d}.six").write_text(six)
-            frames.append(six)
-        return frames
+                (out_dir / f"{i:02d}.six").write_text(six, encoding="ascii")
+                frames.append(six)
+
+            for j in range(n_word):
+                if j == n_word - 1:
+                    six = _to_sixel([MAGICK, str(full_bg), "sixel:-"])
+                else:
+                    p = (j + 1) / n_word
+                    pct = round((p * p * (3.0 - 2.0 * p)) * 100)
+                    six = _to_sixel([
+                        MAGICK, str(hand_bg), str(full_bg),
+                        "-compose", "Blend", "-define", f"compose:args={pct}", "-composite", "sixel:-",
+                    ])
+                (out_dir / f"{n_rise + j:02d}.six").write_text(six, encoding="ascii")
+                frames.append(six)
+            return frames
+
+    return _build_cached_frames("hand", key, total_frames, build)
 
 
 def _ensure_reveal_frames(kind, src_path, erase_box, draw_box, eyes, direction, img_px, t):
     distro = detect_distro()
     bg = t.get("background", "#090b09")
-    acc = t.get("green") or t.get("accent") or t.get("foreground", "#7a8756")
-    cross = t.get("orange") or t.get("red") or acc
-    key = hashlib.sha1(f"{distro}|{theme_gen()}|{bg}|{acc}|{cross}|{img_px}|{kind}|r4".encode()).hexdigest()[:14]
-    cdir = CACHE_ROOT / kind / key
+    extra_assets = [src_path]
+    if kind == "giant" and distro != "omarchy":
+        extra_assets.extend([GIANT_BLANK_SRC, MARKS_DIR / f"{distro}.png"])
+    key = _cache_key(kind, distro, img_px, t, extra_assets)
     n_reveal, n_word = 24, 14
     total_frames = n_reveal + n_word
-    if (cdir / f"{total_frames - 1:02d}.six").exists():
-        return [(cdir / f"{i:02d}.six").read_text() for i in range(total_frames)]
 
-    cdir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as td:
-        tmp = Path(td)
-        full_bg, body_bg, mask = tmp / "full_bg.png", tmp / "body_bg.png", tmp / "mask.png"
+    def build(out_dir):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            full_bg, body_bg, mask = tmp / "full_bg.png", tmp / "body_bg.png", tmp / "mask.png"
 
-        effective_src = src_path
-        if kind == "giant" and distro != "omarchy" and GIANT_BLANK_SRC.exists():
-            stamped = tmp / "giant_stamped.png"
-            _stamp_giant_chest(GIANT_BLANK_SRC, stamped, distro)
-            effective_src = stamped
+            effective_src = src_path
+            if kind == "giant" and distro != "omarchy" and GIANT_BLANK_SRC.exists():
+                stamped = tmp / "giant_stamped.png"
+                _stamp_giant_chest(GIANT_BLANK_SRC, stamped, distro)
+                effective_src = stamped
 
-        _theme_remap(effective_src, full_bg, img_px, t)
+            _theme_remap(effective_src, full_bg, img_px, t)
 
-        x0, x1 = round(img_px * erase_box[0]), round(img_px * erase_box[1])
-        y0, y1 = round(img_px * erase_box[2]), round(img_px * erase_box[3])
-        subprocess.run([MAGICK, str(full_bg), "-fill", bg, "-draw", f"rectangle {x0},{y0} {x1},{y1}", str(body_bg)], check=True)
+            x0, x1 = round(img_px * erase_box[0]), round(img_px * erase_box[1])
+            y0, y1 = round(img_px * erase_box[2]), round(img_px * erase_box[3])
+            subprocess.run([MAGICK, str(full_bg), "-fill", bg, "-draw", f"rectangle {x0},{y0} {x1},{y1}", str(body_bg)], check=True)
 
-        if distro != "omarchy":
-            shutil.copy2(body_bg, full_bg)
-            _draw_distro_wordmark(full_bg, draw_box, DISTRO_WORDS[distro], img_px, t)
+            if distro != "omarchy":
+                shutil.copy2(body_bg, full_bg)
+                _draw_distro_wordmark(full_bg, draw_box, DISTRO_WORDS[distro], img_px, t)
 
-        if eyes:
-            _draw_red_eyes(full_bg, img_px, t, eyes[0], eyes[1], eyes[2])
+            if eyes:
+                _draw_red_eyes(full_bg, img_px, t, eyes[0], eyes[1], eyes[2])
 
-        frames = []
-        mid_x = img_px // 2
-        for i in range(n_reveal):
-            p = i / (n_reveal - 1)
-            eased = p * p * (3.0 - 2.0 * p)
-            fade = min(1.0, p / 0.35) if p < 0.35 else 1.0
-            fade = fade * fade * (3.0 - 2.0 * fade)
-            if direction == "center":
-                hw = max(1, round(mid_x * eased))
-                rect = f"rectangle {max(0, mid_x - hw)},0 {min(img_px, mid_x + hw)},{img_px}"
-                blur = "8x0"
-            elif direction == "down":
-                rect = f"rectangle 0,0 {img_px},{max(1, round(img_px * eased))}"
-                blur = "0x8"
-            else:  # "up"
-                rect = f"rectangle 0,{max(0, round(img_px * (1.0 - eased)))} {img_px},{img_px}"
-                blur = "0x8"
-            subprocess.run([
-                MAGICK, "-size", f"{img_px}x{img_px}", "xc:black",
-                "-fill", f"gray({round(fade * 100)}%)", "-draw", rect,
-                "-blur", blur, str(mask),
-            ], check=True)
-            six = _to_sixel([
-                MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}",
-                str(body_bg), str(mask), "-compose", "Over", "-composite", "sixel:-",
-            ])
-            (cdir / f"{i:02d}.six").write_text(six)
-            frames.append(six)
-
-        for j in range(n_word):
-            if j == n_word - 1:
-                six = _to_sixel([MAGICK, str(full_bg), "sixel:-"])
-            else:
-                p = (j + 1) / n_word
-                pct = round((p * p * (3.0 - 2.0 * p)) * 100)
+            frames = []
+            mid_x = img_px // 2
+            for i in range(n_reveal):
+                p = i / (n_reveal - 1)
+                eased = p * p * (3.0 - 2.0 * p)
+                fade = min(1.0, p / 0.35) if p < 0.35 else 1.0
+                fade = fade * fade * (3.0 - 2.0 * fade)
+                if direction == "center":
+                    hw = max(1, round(mid_x * eased))
+                    rect = f"rectangle {max(0, mid_x - hw)},0 {min(img_px, mid_x + hw)},{img_px}"
+                    blur = "8x0"
+                elif direction == "down":
+                    rect = f"rectangle 0,0 {img_px},{max(1, round(img_px * eased))}"
+                    blur = "0x8"
+                else:  # "up"
+                    rect = f"rectangle 0,{max(0, round(img_px * (1.0 - eased)))} {img_px},{img_px}"
+                    blur = "0x8"
+                subprocess.run([
+                    MAGICK, "-size", f"{img_px}x{img_px}", "xc:black",
+                    "-fill", f"gray({round(fade * 100)}%)", "-draw", rect,
+                    "-blur", blur, str(mask),
+                ], check=True)
                 six = _to_sixel([
-                    MAGICK, str(body_bg), str(full_bg),
-                    "-compose", "Blend", "-define", f"compose:args={pct}", "-composite", "sixel:-",
+                    MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}",
+                    str(body_bg), str(mask), "-compose", "Over", "-composite", "sixel:-",
                 ])
-            (cdir / f"{n_reveal + j:02d}.six").write_text(six)
-            frames.append(six)
-        return frames
+                (out_dir / f"{i:02d}.six").write_text(six, encoding="ascii")
+                frames.append(six)
+
+            for j in range(n_word):
+                if j == n_word - 1:
+                    six = _to_sixel([MAGICK, str(full_bg), "sixel:-"])
+                else:
+                    p = (j + 1) / n_word
+                    pct = round((p * p * (3.0 - 2.0 * p)) * 100)
+                    six = _to_sixel([
+                        MAGICK, str(body_bg), str(full_bg),
+                        "-compose", "Blend", "-define", f"compose:args={pct}", "-composite", "sixel:-",
+                    ])
+                (out_dir / f"{n_reveal + j:02d}.six").write_text(six, encoding="ascii")
+                frames.append(six)
+            return frames
+
+    return _build_cached_frames(kind, key, total_frames, build)
 
 
 def _parse_value(val):
@@ -721,6 +827,30 @@ def _render_decrypt_line(prefix, items, elapsed, flash, rng):
     return "".join(buf)
 
 
+class _FastfetchError(Exception):
+    def __init__(self, code):
+        super().__init__(f"fastfetch exited with {code}")
+        self.code = code
+
+
+def _run_fastfetch(extra_args=()):
+    try:
+        proc = subprocess.run(["fastfetch", "--pipe", "false", *extra_args], capture_output=True, text=True)
+    except FileNotFoundError:
+        sys.stderr.write("fetch-logos: fastfetch not found in PATH\n")
+        return None, 127
+    if proc.stderr:
+        sys.stderr.write(proc.stderr)
+        sys.stderr.flush()
+    if proc.returncode != 0:
+        if proc.stdout:
+            sys.stdout.write(proc.stdout)
+            sys.stdout.flush()
+        return None, proc.returncode
+    lines = proc.stdout.replace("\x1b[?7l", "").replace("\x1b[?7h", "").splitlines()
+    return lines, 0
+
+
 def _sixel_decrypt(kind):
     t = theme()
     cw, ch = cell_size()
@@ -739,10 +869,11 @@ def _sixel_decrypt(kind):
     else:
         frames = _ensure_hand_frames(img_px, t)
 
-    proc = subprocess.run(["fastfetch", "--pipe", "false", "--logo", "none"], capture_output=True, text=True)
-    raw_lines = proc.stdout.replace("\x1b[?7l", "").replace("\x1b[?7h", "").splitlines()
+    raw_lines, rc = _run_fastfetch(["--logo", "none"])
+    if rc != 0:
+        raise _FastfetchError(rc)
     if not raw_lines:
-        return
+        return 0
 
     lines = [G_JUMP.sub(lambda m: f"\x1b[{int(m.group(1) or 1) + shift}G", ln) for ln in raw_lines]
     try:
@@ -824,30 +955,62 @@ def _sixel_decrypt(kind):
         sys.stdout.flush()
 
 
+_MAGICK_SIXEL_CACHE = None
+
+
+def _magick_supports_sixel():
+    global _MAGICK_SIXEL_CACHE
+    if _MAGICK_SIXEL_CACHE is not None:
+        return _MAGICK_SIXEL_CACHE
+    if not MAGICK:
+        _MAGICK_SIXEL_CACHE = False
+        return False
+    try:
+        out = subprocess.check_output([MAGICK, "-list", "format"], stderr=subprocess.DEVNULL, text=True)
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) >= 3 and parts[0].rstrip("*").upper() == "SIXEL" and "w" in parts[2].lower():
+                _MAGICK_SIXEL_CACHE = True
+                return True
+    except Exception:
+        pass
+    _MAGICK_SIXEL_CACHE = False
+    return False
+
+
 def _supports_sixel():
-    if os.environ.get("PIXELMARK_SIXEL") == "1":
+    override = os.environ.get("PIXELMARK_SIXEL", "").strip().lower()
+    if override in ("0", "false", "no", "off"):
+        return False
+    if override in ("1", "true", "yes", "on"):
         return True
+    if os.environ.get("TMUX"):
+        return False
     term = (os.environ.get("TERM", "") + " " + os.environ.get("TERM_PROGRAM", "")).lower()
-    if any(k in term for k in ("foot", "kitty", "wezterm", "mlterm", "contour", "mintty", "ghostty")):
+    if any(k in term for k in ("foot", "wezterm", "mlterm", "contour", "mintty")):
         return True
     return bool(os.environ.get("KONSOLE_VERSION") or os.environ.get("WT_SESSION"))
 
 
 def decrypt():
     mode = get_logo_mode()
-    sixel_ok = bool(MAGICK) and _supports_sixel()
+    sixel_ok = _supports_sixel() and _magick_supports_sixel()
     assets = {"hand": HAND_SRC, "ghost": GHOST_SRC, "noir": NOIR_SRC, "giant": GIANT_SRC}
     if mode in assets and assets[mode].exists() and sixel_ok:
         try:
             _sixel_decrypt(mode)
-            return
-        except Exception:
-            pass
+            return 0
+        except _FastfetchError as err:
+            return err.code
+        except Exception as err:
+            if os.environ.get("PIXELMARK_DEBUG") == "1":
+                sys.stderr.write(f"fetch-logos: sixel fallback ({err})\n")
 
-    proc = subprocess.run(["fastfetch", "--pipe", "false"], capture_output=True, text=True)
-    lines = proc.stdout.replace("\x1b[?7l", "").replace("\x1b[?7h", "").splitlines()
+    lines, rc = _run_fastfetch()
+    if rc != 0:
+        return rc
     if not lines:
-        return
+        return 0
 
     t = theme()
     try:
@@ -899,12 +1062,13 @@ def decrypt():
     finally:
         sys.stdout.write("\x1b8" + "\n".join(lines) + "\n\x1b[?25h")
         sys.stdout.flush()
+    return 0
 
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "logo"
     if cmd == "decrypt":
-        decrypt()
+        sys.exit(decrypt())
     elif cmd == "toggle":
         cur = get_logo_mode()
         set_logo_mode(MODES[(MODES.index(cur) + 1) % len(MODES)])

@@ -16,7 +16,8 @@ Opinionated for **Omarchy · Arch Linux · CachyOS · NixOS · Ubuntu**
 
 ## Requirements
 
-- `fastfetch`, `python3`, `imagemagick` (for Sixel logos in `foot` / `kitty` / `wezterm`; falls back to ASCII logo otherwise)
+- `fastfetch` (>= 2.x), `python3` (>= 3.8), and `imagemagick` (6 or 7, built with Sixel coder)
+- Sixel graphics are enabled automatically in `foot`, `wezterm`, `konsole`, `mlterm`, `contour`, `mintty`, and Windows Terminal; terminals without Sixel (e.g. `kitty`, `ghostty`, `alacritty`, or `tmux`) fall back cleanly to the ASCII distro mark
 - Auto-detects your distro and adapts live to Omarchy's active theme (or `~/.config/fastfetch/palette.toml` on other distros)
 
 ```bash
@@ -37,7 +38,7 @@ git clone https://github.com/HANCORE-linux/fetch-logos.git ~/.local/share/fetch-
 ~/.local/share/fetch-logos-repo/install.sh
 ```
 
-Lives strictly in `~/.config/` and `~/.local/share/` — never touches `/usr/share/omarchy` or `/etc/fastfetch`, so system/Omarchy updates won't break anything.
+Installs into user-space (`~/.local/share/fetch-logos`, `~/.cache/fetch-logos`, `~/.config/fastfetch/config.jsonc`, `~/.config/fish/functions/fastfetch.fish`, and a marked block in `~/.bashrc` / `~/.zshrc`). Never touches `/usr/share/omarchy`, `/etc/fastfetch`, or symlinked dotfiles (e.g. NixOS Home Manager). Existing user configs and Fish functions are backed up before replacement, and locally modified configs are preserved on updates unless `--force` is passed.
 
 ## Usage
 
@@ -51,23 +52,27 @@ fastfetch giant     # City Giant
 fastfetch omarchy   # Distro pixel mark
 ```
 
-Override auto-detected distro anytime with `PIXELMARK_DISTRO=arch|cachyos|nixos|ubuntu|omarchy fastfetch`.
+Environment overrides:
+- `PIXELMARK_DISTRO=omarchy|arch|cachyos|nixos|ubuntu` — override detected distro
+- `PIXELMARK_SIXEL=0|1` — force-disable or force-enable Sixel rendering (e.g. inside `tmux`)
+- `PIXELMARK_CELL=WxH` — override terminal cell pixel size (e.g. `8x16`) when the TTY does not report pixel dimensions
 
 ## Update
 
 ```bash
-~/.local/share/fetch-logos-repo/update.sh
+~/.local/share/fetch-logos-repo/update.sh --check   # preview incoming commits first
+~/.local/share/fetch-logos-repo/update.sh           # apply update (keeps your chosen distro & edited config)
 ```
 
 ## Uninstall
 
-Restore your previous config (or your distro/Omarchy default `/etc/fastfetch/config.jsonc`):
+Restore your previous config and Fish function (or fall back to your system/built-in default):
 
 ```bash
 ~/.local/share/fetch-logos-repo/uninstall.sh
 ```
 
-Force back to system default:
+Force back to system/built-in default:
 
 ```bash
 ~/.local/share/fetch-logos-repo/uninstall.sh --default
