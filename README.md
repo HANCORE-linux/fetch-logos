@@ -1,4 +1,4 @@
-# omarchy-fetch-logos
+![omarchy-fetch-logos](assets/header.svg)
 
 Opinionated animated `fastfetch` logos for [Omarchy](https://omarchy.org), adapting live to your active theme.
 
@@ -48,3 +48,7 @@ Force back to Omarchy's stock default:
 ```bash
 ~/.local/share/omarchy-fetch-logos-repo/uninstall.sh --default
 ```
+
+## License
+
+[MIT License](LICENSE)
