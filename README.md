@@ -1,8 +1,8 @@
 <div align="center">
 
-# Opinionated animated `fastfetch` logos
+### Fastfetch logos
 
-<sub>for **Omarchy · Arch Linux · CachyOS · NixOS · Ubuntu**</sub>
+Opinionated for **Omarchy · Arch Linux · CachyOS · NixOS · Ubuntu**
 
 <br>
 
