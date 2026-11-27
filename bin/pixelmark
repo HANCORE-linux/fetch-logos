@@ -73,19 +73,19 @@ def fg(c):
 
 
 DEFAULT_THEME = {
-    "background": "#1a1b26",
-    "foreground": "#a9b1d6",
-    "bright_foreground": "#c0caf5",
-    "muted": "#414868",
-    "accent": "#7aa2f7",
-    "blue": "#7aa2f7",
-    "bright_blue": "#7da6ff",
-    "green": "#9ece6a",
-    "cyan": "#449dab",
-    "bright_cyan": "#0db9d7",
-    "orange": "#eb927b",
-    "red": "#f7768e",
-    "bright_red": "#ff7a93",
+    "background": "#101315",
+    "foreground": "#cacccc",
+    "bright_foreground": "#e0e2e2",
+    "muted": "#565d60",
+    "accent": "#798186",
+    "blue": "#798186",
+    "bright_blue": "#9fa5a9",
+    "green": "#9fa5a9",
+    "cyan": "#798186",
+    "bright_cyan": "#9fa5a9",
+    "orange": "#D87C4A",
+    "red": "#e53935",
+    "bright_red": "#e53935",
 }
 
 
