@@ -70,7 +70,7 @@
       "type": "command",
       "key": "{#90}[{#34}theme{#90}]",
       "keyColor": "blue",
-      "text": "if [ -r \"$HOME/.local/state/omarchy/current/theme.name\" ]; then name=$(cat \"$HOME/.local/state/omarchy/current/theme.name\"); else name=\"palette\"; fi; printf '%s  ' \"$name\"; for i in 1 2 3 4 5 6; do printf '\\e[3%d;10%dm▀' \"$i\" \"$i\"; done; printf '\\e[0m'",
+      "text": "if [ -r \"$HOME/.local/state/omarchy/current/theme.name\" ]; then name=$(cat \"$HOME/.local/state/omarchy/current/theme.name\"); else name=\"palette\"; fi; printf '%s  ' \"$name\"; for i in 1 2 3 4 5 6; do printf '\\033[3%d;10%dm▀' \"$i\" \"$i\"; done; printf '\\033[0m'",
       "format": "{#90}[{#}{result}{#90}]"
     },
     "break",
@@ -78,7 +78,7 @@
       "type": "command",
       "key": "{#90}[{#32}cpu{#90}]",
       "keyColor": "green",
-      "text": "name=$(sed -n 's/^model name[^:]*: //p' /proc/cpuinfo | head -1 | sed -E 's/\\((R|TM)\\)//g; s/ CPU.*//; s/ @.*//; s/ [0-9]+-Core Processor.*//; s/^(Intel|AMD) //; s/^Core //'); printf '%s \\e[90m·\\e[0m %s threads' \"$name\" \"$(nproc)\"",
+      "text": "name=$(sed -n 's/^model name[^:]*: //p' /proc/cpuinfo | head -1 | sed -E 's/\\((R|TM)\\)//g; s/ CPU.*//; s/ @.*//; s/ [0-9]+-Core Processor.*//; s/^(Intel|AMD) //; s/^Core //'); printf '%s \\033[90m·\\033[0m %s threads' \"$name\" \"$(nproc)\"",
       "format": "{#90}[{#}{result}{#90}]"
     },
     {

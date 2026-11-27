@@ -24,21 +24,33 @@ cp -f "$REPO_DIR/shell/fastfetch.fish" "$DATA_DIR/shell/fastfetch.fish"
 printf '%s\n' "$REPO_DIR" > "$DATA_DIR/repo-path"
 
 # Back up any pre-existing user fastfetch config once (never touches /etc/fastfetch)
-if [[ -f "$FF_CFG" && ! -f "$FF_BAK" ]] && ! grep -q "omarchy-fetch-logos/bin/pixelmark" "$FF_CFG" 2>/dev/null; then
-  cp "$FF_CFG" "$FF_BAK"
+if [[ -L "$FF_CFG" && ! -w "$FF_CFG" ]]; then
+  echo "Note: $FF_CFG is a read-only symlink (e.g. NixOS Home Manager) — skipped overwriting it."
+else
+  if [[ -f "$FF_CFG" && ! -f "$FF_BAK" ]] && ! grep -q "omarchy-fetch-logos/bin/pixelmark" "$FF_CFG" 2>/dev/null; then
+    cp "$FF_CFG" "$FF_BAK"
+  fi
+  cp -f "$REPO_DIR/config/config.jsonc" "$FF_CFG"
 fi
-cp -f "$REPO_DIR/config/config.jsonc" "$FF_CFG"
 
 # Install Fish function if Fish is installed or configured
 if command -v fish >/dev/null 2>&1 || [[ -d "$HOME/.config/fish" ]]; then
-  mkdir -p "$(dirname "$FISH_FN")"
-  cp -f "$REPO_DIR/shell/fastfetch.fish" "$FISH_FN"
+  if [[ -L "$FISH_FN" && ! -w "$FISH_FN" ]]; then
+    echo "Note: $FISH_FN is a read-only symlink (NixOS Home Manager) — source $DATA_DIR/shell/fastfetch.fish in your config."
+  else
+    mkdir -p "$(dirname "$FISH_FN")"
+    cp -f "$REPO_DIR/shell/fastfetch.fish" "$FISH_FN"
+  fi
 fi
 
-# Hook Bash / Zsh cleanly via marked block (idempotent, safe across Omarchy updates)
+# Hook Bash / Zsh cleanly via marked block (idempotent, safe across Omarchy & NixOS updates)
 add_shell_hook() {
   local rc="$1"
   [[ -f "$rc" ]] || return 0
+  if [[ ! -w "$rc" ]]; then
+    echo "Note: $rc is read-only (e.g. NixOS Home Manager) — add: source \"$DATA_DIR/shell/fastfetch.sh\""
+    return 0
+  fi
   if grep -qF "$START_MARK" "$rc"; then
     return 0
   fi
@@ -56,7 +68,7 @@ echo "Installed omarchy-fetch-logos."
 if ! command -v fastfetch >/dev/null 2>&1; then
   echo "Note: install fastfetch first (Arch/CachyOS: sudo pacman -S fastfetch | Ubuntu: sudo apt install fastfetch | NixOS: pkgs.fastfetch)."
 fi
-if ! command -v magick >/dev/null 2>&1; then
+if ! command -v magick >/dev/null 2>&1 && ! command -v convert >/dev/null 2>&1; then
   echo "Note: install imagemagick for Sixel logos (Arch/CachyOS: sudo pacman -S imagemagick | Ubuntu: sudo apt install imagemagick | NixOS: pkgs.imagemagick)."
 fi
 echo "Run 'fastfetch' (or 'fastfetch hand|ghost|noir|giant|omarchy|toggle')."

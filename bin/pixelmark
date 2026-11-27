@@ -15,7 +15,10 @@ import sys
 import tempfile
 import termios
 import time
-import tomllib
+try:
+    import tomllib
+except ImportError:
+    tomllib = None
 from pathlib import Path
 
 THEME = Path.home() / ".local/state/omarchy/current/theme/colors.toml"
@@ -86,13 +89,28 @@ DEFAULT_THEME = {
 }
 
 
+MAGICK = shutil.which("magick") or shutil.which("convert")
+
+
+def _parse_toml_fallback(text):
+    data = {}
+    for line in text.splitlines():
+        m = re.match(r'^\s*([A-Za-z0-9_]+)\s*=\s*"([^"]+)"', line)
+        if m:
+            data[m.group(1)] = m.group(2)
+    return data
+
+
 def theme():
     for path in (Path.home() / ".config/fastfetch/palette.toml", THEME):
         try:
-            with open(path, "rb") as f:
-                data = tomllib.load(f)
-                return {**DEFAULT_THEME, **data}
-        except (OSError, tomllib.TOMLDecodeError):
+            if tomllib is not None:
+                with open(path, "rb") as f:
+                    data = tomllib.load(f)
+            else:
+                data = _parse_toml_fallback(path.read_text(encoding="utf-8"))
+            return {**DEFAULT_THEME, **data}
+        except Exception:
             continue
     return dict(DEFAULT_THEME)
 
@@ -191,7 +209,7 @@ def _theme_remap(src_path, dst_path, img_px, t):
     mid = mix(bg, acc, 0.55)
     cross = rgb(t.get("orange") or t.get("bright_red") or t.get("red") or t.get("accent", "#d96b27"))
 
-    raw = subprocess.check_output(["magick", str(src_path), "-resize", f"{img_px}x{img_px}!", "ppm:-"])
+    raw = subprocess.check_output([MAGICK, str(src_path), "-resize", f"{img_px}x{img_px}!", "ppm:-"])
     idx, parts = 0, []
     while len(parts) < 4:
         if raw[idx:idx + 1] == b"#":
@@ -226,7 +244,7 @@ def _theme_remap(src_path, dst_path, img_px, t):
         out[p], out[p + 1], out[p + 2] = nr, ng, nb
 
     subprocess.run(
-        ["magick", "ppm:-", str(dst_path)],
+        [MAGICK, "ppm:-", str(dst_path)],
         input=f"P6\n{w} {h}\n255\n".encode() + bytes(out),
         check=True,
     )
@@ -240,7 +258,7 @@ def _draw_red_eyes(img_path, img_px, t, fx_pair, fy, r_frac):
     glow_hex = f"rgba({er},{eg},{eb},0.35)"
     r = max(1, round(img_px * r_frac))
     ey = round(img_px * fy)
-    cmd = ["magick", str(img_path), "+antialias"]
+    cmd = [MAGICK, str(img_path), "+antialias"]
     for fx in fx_pair:
         ex = round(img_px * fx)
         cmd += ["-fill", glow_hex, "-draw", f"rectangle {ex - r - 1},{ey - r - 1} {ex + r + 1},{ey + r + 1}"]
@@ -267,15 +285,15 @@ def _ensure_hand_frames(img_px, t):
 
         for src, dst in ((HAND_SRC, full_fg), (HAND_EMPTY, hand_fg)):
             subprocess.run([
-                "magick", str(src),
+                MAGICK, str(src),
                 "-colorspace", "Gray", "-level", "18%,100%", "-colorspace", "sRGB",
                 "-alpha", "set", "-fuzz", "5%", "-transparent", "black",
                 "-channel", "RGB", "-fill", acc, "-colorize", "25%", "+channel",
                 "-resize", f"{img_px}x{img_px}!", str(dst),
             ], check=True)
 
-        subprocess.run(["magick", "-size", f"{img_px}x{img_px}", f"xc:{bg}", str(hand_fg), "-composite", str(hand_bg)], check=True)
-        subprocess.run(["magick", "-size", f"{img_px}x{img_px}", f"xc:{bg}", str(full_fg), "-composite", str(full_bg)], check=True)
+        subprocess.run([MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}", str(hand_fg), "-composite", str(hand_bg)], check=True)
+        subprocess.run([MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}", str(full_fg), "-composite", str(full_bg)], check=True)
 
         frames = []
         for i in range(n_rise):
@@ -285,7 +303,7 @@ def _ensure_hand_frames(img_px, t):
             fade = min(1.0, p / 0.35) if p < 0.35 else 1.0
             fade = fade * fade * (3.0 - 2.0 * fade)
             six = _to_sixel([
-                "magick", "-size", f"{img_px}x{img_px}", f"xc:{bg}",
+                MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}",
                 "(", str(hand_fg), "-alpha", "set", "-channel", "A", "-evaluate", "multiply", f"{fade:.2f}", "+channel", ")",
                 "-geometry", f"+0+{y_off}", "-compose", "Over", "-composite", "sixel:-",
             ])
@@ -294,12 +312,12 @@ def _ensure_hand_frames(img_px, t):
 
         for j in range(n_word):
             if j == n_word - 1:
-                six = _to_sixel(["magick", str(full_bg), "sixel:-"])
+                six = _to_sixel([MAGICK, str(full_bg), "sixel:-"])
             else:
                 p = (j + 1) / n_word
                 pct = round((p * p * (3.0 - 2.0 * p)) * 100)
                 six = _to_sixel([
-                    "magick", str(hand_bg), str(full_bg),
+                    MAGICK, str(hand_bg), str(full_bg),
                     "-compose", "Blend", "-define", f"compose:args={pct}", "-composite", "sixel:-",
                 ])
             (cdir / f"{n_rise + j:02d}.six").write_text(six)
@@ -327,7 +345,7 @@ def _ensure_reveal_frames(kind, src_path, wm_box, eyes, direction, img_px, t):
 
         x0, x1 = round(img_px * wm_box[0]), round(img_px * wm_box[1])
         y0, y1 = round(img_px * wm_box[2]), round(img_px * wm_box[3])
-        subprocess.run(["magick", str(full_bg), "-fill", bg, "-draw", f"rectangle {x0},{y0} {x1},{y1}", str(body_bg)], check=True)
+        subprocess.run([MAGICK, str(full_bg), "-fill", bg, "-draw", f"rectangle {x0},{y0} {x1},{y1}", str(body_bg)], check=True)
 
         if eyes:
             _draw_red_eyes(full_bg, img_px, t, eyes[0], eyes[1], eyes[2])
@@ -350,12 +368,12 @@ def _ensure_reveal_frames(kind, src_path, wm_box, eyes, direction, img_px, t):
                 rect = f"rectangle 0,{max(0, round(img_px * (1.0 - eased)))} {img_px},{img_px}"
                 blur = "0x8"
             subprocess.run([
-                "magick", "-size", f"{img_px}x{img_px}", "xc:black",
+                MAGICK, "-size", f"{img_px}x{img_px}", "xc:black",
                 "-fill", f"gray({round(fade * 100)}%)", "-draw", rect,
                 "-blur", blur, str(mask),
             ], check=True)
             six = _to_sixel([
-                "magick", "-size", f"{img_px}x{img_px}", f"xc:{bg}",
+                MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}",
                 str(body_bg), str(mask), "-compose", "Over", "-composite", "sixel:-",
             ])
             (cdir / f"{i:02d}.six").write_text(six)
@@ -363,12 +381,12 @@ def _ensure_reveal_frames(kind, src_path, wm_box, eyes, direction, img_px, t):
 
         for j in range(n_word):
             if j == n_word - 1:
-                six = _to_sixel(["magick", str(full_bg), "sixel:-"])
+                six = _to_sixel([MAGICK, str(full_bg), "sixel:-"])
             else:
                 p = (j + 1) / n_word
                 pct = round((p * p * (3.0 - 2.0 * p)) * 100)
                 six = _to_sixel([
-                    "magick", str(body_bg), str(full_bg),
+                    MAGICK, str(body_bg), str(full_bg),
                     "-compose", "Blend", "-define", f"compose:args={pct}", "-composite", "sixel:-",
                 ])
             (cdir / f"{n_reveal + j:02d}.six").write_text(six)
@@ -512,10 +530,18 @@ def _sixel_decrypt(kind):
         sys.stdout.flush()
 
 
+def _supports_sixel():
+    if os.environ.get("PIXELMARK_SIXEL") == "1":
+        return True
+    term = (os.environ.get("TERM", "") + " " + os.environ.get("TERM_PROGRAM", "")).lower()
+    if any(k in term for k in ("foot", "kitty", "wezterm", "mlterm", "contour", "mintty", "ghostty")):
+        return True
+    return bool(os.environ.get("KONSOLE_VERSION") or os.environ.get("WT_SESSION"))
+
+
 def decrypt():
-    term = os.environ.get("TERM", "")
     mode = get_logo_mode()
-    sixel_ok = shutil.which("magick") and any(k in term for k in ("foot", "kitty", "wezterm", "xterm"))
+    sixel_ok = bool(MAGICK) and _supports_sixel()
     assets = {"hand": HAND_SRC, "ghost": GHOST_SRC, "noir": NOIR_SRC, "giant": GIANT_SRC}
     if mode in assets and assets[mode].exists() and sixel_ok:
         try:
