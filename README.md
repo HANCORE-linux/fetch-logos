@@ -1,6 +1,6 @@
 <div align="center">
 
-### Fastfetch logos
+<h3>Fastfetch logos by <a href="https://github.com/HANCORE-linux" title="HANCORE-linux"><img src="assets/hancore-mark.svg" alt="HANCORE" height="19" align="top"></a></h3>
 
 Opinionated for **Omarchy · Arch Linux · CachyOS · NixOS · Ubuntu**
 
