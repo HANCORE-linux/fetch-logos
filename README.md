@@ -1,10 +1,22 @@
-## Opinionated animated `fastfetch` logos for Omarchy, Arch Linux, CachyOS, NixOS & Ubuntu
+<div align="center">
+
+# Opinionated animated `fastfetch` logos
+
+<sub>for **Omarchy · Arch Linux · CachyOS · NixOS · Ubuntu**</sub>
+
+<br>
 
 ![fetch-logos](assets/header.png)
 
-Adapts live to Omarchy's active theme (or `~/.config/fastfetch/palette.toml` on other distros).
+<br>
+
+<sub>Adapts live to Omarchy's active theme (or <code>~/.config/fastfetch/palette.toml</code> on other distros) and auto-detects your distro.</sub>
+
+<br>
 
 ![Demo](assets/demo.gif)
+
+</div>
 
 ## Requirements
 
@@ -34,13 +46,15 @@ Lives strictly in `~/.config/` and `~/.local/share/` — never touches `/usr/sha
 
 ```bash
 fastfetch           # run active logo
-fastfetch toggle    # cycle: hand -> ghost -> noir -> giant -> omarchy
+fastfetch toggle    # cycle: hand -> ghost -> noir -> giant -> mark
 fastfetch hand      # Hand of Code
 fastfetch ghost     # Ghost Grid
 fastfetch noir      # Noir Operator
 fastfetch giant     # City Giant
-fastfetch omarchy   # Pixel mark
+fastfetch omarchy   # Distro pixel mark
 ```
+
+Override auto-detected distro anytime with `PIXELMARK_DISTRO=arch|cachyos|nixos|ubuntu|omarchy fastfetch`.
 
 ## Update
 

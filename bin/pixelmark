@@ -33,24 +33,135 @@ HAND_EMPTY = ASSETS_DIR / "hand-empty.png"
 GHOST_SRC = ASSETS_DIR / "ghost-grid.png"
 NOIR_SRC = ASSETS_DIR / "noir-operator.png"
 GIANT_SRC = ASSETS_DIR / "city-giant.png"
+GIANT_PLAIN_SRC = ASSETS_DIR / "city-giant-plain.png"
 
-MARK = [
-    "111111111111111",
-    "100000010000001",
-    "101111110001101",
-    "101000000000101",
-    "101000000000101",
-    "101000000000101",
-    "101000000000101",
-    "111000000000101",
-    "101000000000101",
-    "101000000000101",
-    "101000000000101",
-    "101000000000101",
-    "101111111111101",
-    "100000010000001",
-    "111111110111111",
-]
+DISTRO_WORDS = {
+    "omarchy": "OMARCHY",
+    "arch": "ARCH",
+    "cachyos": "CACHYOS",
+    "nixos": "NIXOS",
+    "ubuntu": "UBUNTU",
+}
+
+DISTRO_MARKS = {
+    "omarchy": [
+        "111111111111111",
+        "100000010000001",
+        "101111110001101",
+        "101000000000101",
+        "101000000000101",
+        "101000000000101",
+        "101000000000101",
+        "111000000000101",
+        "101000000000101",
+        "101000000000101",
+        "101000000000101",
+        "101000000000101",
+        "101111111111101",
+        "100000010000001",
+        "111111110111111",
+    ],
+    "arch": [
+        ".......1.......",
+        "......111......",
+        "......111......",
+        ".....11111.....",
+        ".....11111.....",
+        "....1111111....",
+        "....1111111....",
+        "...111111111...",
+        "...111111111...",
+        "..11111011111..",
+        "..11110001111..",
+        ".1111000001111.",
+        ".1111000001111.",
+        "111000000000111",
+        "100000000000001",
+    ],
+    "cachyos": [
+        "....11111111...",
+        "...1111111111..",
+        "..111111111111.",
+        ".1111100000111.",
+        "11111000000000.",
+        "11110000000000.",
+        "11110000001100.",
+        "11110000011110.",
+        "11110000001100.",
+        "11110000000000.",
+        "11111000000000.",
+        ".1111100000111.",
+        "..111111111111.",
+        "...1111111111..",
+        "....11111111...",
+    ],
+    "nixos": [
+        "....11...11....",
+        ".....11.11.....",
+        "..11..111..11..",
+        "...111111111...",
+        "....1100011....",
+        ".1111000001111.",
+        "..11000000011..",
+        "....1000001....",
+        "..11000000011..",
+        ".1111000001111.",
+        "....1100011....",
+        "...111111111...",
+        "..11..111..11..",
+        ".....11.11.....",
+        "....11...11....",
+    ],
+    "ubuntu": [
+        "......111......",
+        ".....11111.....",
+        "....1100011....",
+        "..11100000111..",
+        ".1110000000111.",
+        ".1100000000011.",
+        "111000000000111",
+        "110000000000011",
+        "111000000000111",
+        ".1100000000011.",
+        ".1110000000111.",
+        "..11100000111..",
+        "....1100011....",
+        ".....11111.....",
+        "......111......",
+    ],
+}
+
+PIXEL_FONT = {
+    "A": ["..###..", ".#####.", "##...##", "##...##", "#######", "#######", "##...##", "##...##", "##...##"],
+    "B": ["######.", "#######", "##...##", "##...##", "######.", "##...##", "##...##", "#######", "######."],
+    "C": [".#####.", "#######", "##...##", "##.....", "##.....", "##.....", "##...##", "#######", ".#####."],
+    "H": ["##...##", "##...##", "##...##", "##...##", "#######", "#######", "##...##", "##...##", "##...##"],
+    "I": [".#####.", ".#####.", "...##..", "...##..", "...##..", "...##..", "...##..", ".#####.", ".#####."],
+    "N": ["##...##", "###..##", "####.##", "##.####", "##..###", "##...##", "##...##", "##...##", "##...##"],
+    "O": [".#####.", "#######", "##...##", "##...##", "##...##", "##...##", "##...##", "#######", ".#####."],
+    "R": ["######.", "#######", "##...##", "##...##", "######.", "#####..", "##..##.", "##...##", "##...##"],
+    "S": [".#####.", "#######", "##.....", "##.....", ".#####.", ".....##", ".....##", "#######", ".#####."],
+    "T": ["#######", "#######", "..###..", "..###..", "..###..", "..###..", "..###..", "..###..", "..###.."],
+    "U": ["##...##", "##...##", "##...##", "##...##", "##...##", "##...##", "##...##", "#######", ".#####."],
+    "X": ["##...##", "##...##", ".##.##.", "..###..", "..###..", "..###..", ".##.##.", "##...##", "##...##"],
+    "Y": ["##...##", "##...##", "##...##", ".##.##.", "..###..", "..###..", "..###..", "..###..", "..###.."],
+}
+
+
+def detect_distro():
+    override = os.environ.get("PIXELMARK_DISTRO", "").strip().lower()
+    if override in DISTRO_WORDS:
+        return override
+    if shutil.which("omarchy-version"):
+        return "omarchy"
+    try:
+        txt = Path("/etc/os-release").read_text(encoding="utf-8").lower()
+        for key in ("cachyos", "nixos", "ubuntu", "arch"):
+            if f"id={key}" in txt or f'id="{key}"' in txt:
+                return key
+    except OSError:
+        pass
+    return "omarchy"
 LEFT = " ▏▎▍▌▋▊▉█"
 RIGHT = " ▕🮇🮈▐🮉🮊🮋█"
 CSI = re.compile(r"\x1b\[([0-9;?]*)([A-Za-z])")
@@ -153,6 +264,7 @@ def cells(runs, total):
 
 def logo():
     t = theme()
+    mark = DISTRO_MARKS.get(detect_distro(), DISTRO_MARKS["omarchy"])
     try:
         mid_c = rgb(t.get("accent") or t.get("blue") or t.get("foreground", "#ffffff"))
         bot_c = rgb(t.get("bright_blue") or t.get("accent") or t.get("foreground", "#ffffff"))
@@ -161,10 +273,10 @@ def logo():
         top_c = mid_c = bot_c = (255, 255, 255)
     cw, ch = cell_size()
     pw = max(1.0, ch / cw)
-    total = math.ceil(round(len(MARK[0]) * pw * 8) / 8)
-    n = len(MARK) - 1
+    total = math.ceil(round(len(mark[0]) * pw * 8) / 8)
+    n = len(mark) - 1
     out = []
-    for y, row in enumerate(MARK):
+    for y, row in enumerate(mark):
         runs = [(m.start() * pw, m.end() * pw) for m in re.finditer("1+", row)]
         f = y / n if n else 0.0
         c = mix(top_c, mid_c, f * 2) if f < 0.5 else mix(mid_c, bot_c, (f - 0.5) * 2)
@@ -267,10 +379,61 @@ def _draw_red_eyes(img_path, img_px, t, fx_pair, fy, r_frac):
     subprocess.run(cmd, check=True)
 
 
+def _draw_distro_wordmark(img_path, box, word, img_px, t):
+    bg_hex = t.get("background", "#101315")
+    fg_c = rgb(t.get("bright_foreground") or t.get("foreground", "#cacccc"))
+    mid_c = rgb(t.get("green") or t.get("accent") or t.get("foreground", "#9fa5a9"))
+    low_c = mix(rgb(bg_hex), mid_c, 0.72)
+    hx = lambda c: f"#{c[0]:02x}{c[1]:02x}{c[2]:02x}"
+
+    bx, by = round(img_px * box[0]), round(img_px * box[2])
+    bw, bh = round(img_px * (box[1] - box[0])), round(img_px * (box[3] - box[2]))
+    cols, rows = len(word) * 8 - 1, 9
+    grid = [[0] * (cols + 2) for _ in range(rows + 2)]
+    for li, ch in enumerate(word):
+        pat = PIXEL_FONT.get(ch)
+        if not pat:
+            continue
+        for ry, row in enumerate(pat):
+            for rx, c in enumerate(row):
+                if c == "#":
+                    grid[1 + ry][1 + li * 8 + rx] = 1
+    gw, gh = cols + 2, rows + 2
+    cell = min(bw / gw, bh / gh)
+    ox = bx + (bw - gw * cell) / 2.0
+    oy = by + (bh - gh * cell) / 2.0
+
+    cmd = [MAGICK, str(img_path), "+antialias"]
+    # 1-cell outline
+    cmd += ["-fill", bg_hex]
+    for y in range(gh):
+        for x in range(gw):
+            if grid[y][x] == 0 and any(
+                0 <= y + dy < gh and 0 <= x + dx < gw and grid[y + dy][x + dx] == 1
+                for dy in (-1, 0, 1) for dx in (-1, 0, 1)
+            ):
+                x0, y0 = round(ox + x * cell), round(oy + y * cell)
+                x1, y1 = round(ox + (x + 1) * cell), round(oy + (y + 1) * cell)
+                cmd += ["-draw", f"rectangle {x0},{y0} {x1},{y1}"]
+    # Two-tone shaded letter pixels
+    for y in range(gh):
+        ly = y - 1
+        col = hx(fg_c) if ly < 4 else (hx(mid_c) if ly < 7 else hx(low_c))
+        cmd += ["-fill", col]
+        for x in range(gw):
+            if grid[y][x] == 1:
+                x0, y0 = round(ox + x * cell), round(oy + y * cell)
+                x1, y1 = round(ox + (x + 1) * cell), round(oy + (y + 1) * cell)
+                cmd += ["-draw", f"rectangle {x0},{y0} {x1},{y1}"]
+    cmd.append(str(img_path))
+    subprocess.run(cmd, check=True)
+
+
 def _ensure_hand_frames(img_px, t):
+    distro = detect_distro()
     bg = t.get("background", "#000000")
     acc = t.get("accent") or t.get("blue") or t.get("foreground", "#ffffff")
-    key = hashlib.sha1(f"{theme_gen()}|{bg}|{acc}|{img_px}|h1".encode()).hexdigest()[:14]
+    key = hashlib.sha1(f"{distro}|{theme_gen()}|{bg}|{acc}|{img_px}|h2".encode()).hexdigest()[:14]
     cdir = CACHE_ROOT / "hand" / key
     n_rise, n_word = 24, 14
     total_frames = n_rise + n_word
@@ -293,7 +456,11 @@ def _ensure_hand_frames(img_px, t):
             ], check=True)
 
         subprocess.run([MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}", str(hand_fg), "-composite", str(hand_bg)], check=True)
-        subprocess.run([MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}", str(full_fg), "-composite", str(full_bg)], check=True)
+        if distro == "omarchy":
+            subprocess.run([MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}", str(full_fg), "-composite", str(full_bg)], check=True)
+        else:
+            shutil.copy2(hand_bg, full_bg)
+            _draw_distro_wordmark(full_bg, (0.14, 0.89, 0.17, 0.36), DISTRO_WORDS[distro], img_px, t)
 
         frames = []
         for i in range(n_rise):
@@ -326,10 +493,13 @@ def _ensure_hand_frames(img_px, t):
 
 
 def _ensure_reveal_frames(kind, src_path, wm_box, eyes, direction, img_px, t):
+    distro = detect_distro()
+    if kind == "giant" and distro != "omarchy" and GIANT_PLAIN_SRC.exists():
+        src_path = GIANT_PLAIN_SRC
     bg = t.get("background", "#090b09")
     acc = t.get("green") or t.get("accent") or t.get("foreground", "#7a8756")
     cross = t.get("orange") or t.get("red") or acc
-    key = hashlib.sha1(f"{theme_gen()}|{bg}|{acc}|{cross}|{img_px}|{kind}|r1".encode()).hexdigest()[:14]
+    key = hashlib.sha1(f"{distro}|{theme_gen()}|{bg}|{acc}|{cross}|{img_px}|{kind}|r2".encode()).hexdigest()[:14]
     cdir = CACHE_ROOT / kind / key
     n_reveal, n_word = 24, 14
     total_frames = n_reveal + n_word
@@ -346,6 +516,10 @@ def _ensure_reveal_frames(kind, src_path, wm_box, eyes, direction, img_px, t):
         x0, x1 = round(img_px * wm_box[0]), round(img_px * wm_box[1])
         y0, y1 = round(img_px * wm_box[2]), round(img_px * wm_box[3])
         subprocess.run([MAGICK, str(full_bg), "-fill", bg, "-draw", f"rectangle {x0},{y0} {x1},{y1}", str(body_bg)], check=True)
+
+        if distro != "omarchy":
+            shutil.copy2(body_bg, full_bg)
+            _draw_distro_wordmark(full_bg, wm_box, DISTRO_WORDS[distro], img_px, t)
 
         if eyes:
             _draw_red_eyes(full_bg, img_px, t, eyes[0], eyes[1], eyes[2])
