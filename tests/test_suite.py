@@ -139,6 +139,84 @@ class TestPixelmarkUnit(unittest.TestCase):
         self.assertNotEqual(k1, k2)
         self.assertNotEqual(k1, k3)
 
+    def test_extra_theme_ansi_colors_resolution(self):
+        """Omarchy 4.5 extra themes with color0..color15 only must not inherit gray DEFAULT_THEME."""
+        raw = {
+            "accent": "#ff5500",
+            "background": "#111218",
+            "foreground": "#eeeeee",
+            "color0": "#111218",
+            "color1": "#ff2244",
+            "color2": "#22cc66",
+            "color3": "#ffaa00",
+            "color4": "#3366ff",
+            "color5": "#cc44ff",
+            "color6": "#00bbcc",
+            "color7": "#eeeeee",
+            "color8": "#555566",
+            "color9": "#ff5577",
+            "color10": "#44ee88",
+            "color11": "#ffcc33",
+            "color12": "#6699ff",
+            "color13": "#dd77ff",
+            "color14": "#33eeff",
+            "color15": "#ffffff",
+        }
+        resolved = self.pm._resolve_theme_colors(raw)
+        self.assertEqual(resolved["bright_cyan"], "#33eeff")
+        self.assertEqual(resolved["bright_blue"], "#6699ff")
+        self.assertEqual(resolved["bright_foreground"], "#ffffff")
+        self.assertEqual(resolved["red"], "#ff2244")
+        self.assertEqual(resolved["bright_red"], "#ff5577")
+        self.assertEqual(resolved["orange"], "#ffaa00")
+        top_c, mid_c, bot_c = self.pm._theme_gradient_stops(resolved)
+        self.assertEqual(top_c, (0x33, 0xEE, 0xFF))
+        self.assertEqual(mid_c, (0xFF, 0x55, 0x00))
+        self.assertEqual(bot_c, (0x66, 0x99, 0xFF))
+
+    def test_extra_theme_legacy_short_names_and_bright_derivation(self):
+        """Extra themes with bg/fg short names and base colors derive bright_* (+20% white)."""
+        raw = {
+            "bg": "#0a0c10",
+            "fg": "#ddeeff",
+            "cyan": "#00a0a0",
+            "blue": "#0050c8",
+            "red": "#c80000",
+        }
+        resolved = self.pm._resolve_theme_colors(raw)
+        self.assertEqual(resolved["background"], "#0a0c10")
+        self.assertEqual(resolved["foreground"], "#ddeeff")
+        self.assertEqual(resolved["bright_foreground"], "#ddeeff")
+        self.assertEqual(resolved["accent"], "#0050c8")
+        # mix(#00a0a0, #ffffff, 0.20) -> (51, 179, 179) = #33b3b3
+        self.assertEqual(resolved["bright_cyan"], "#33b3b3")
+        self.assertEqual(resolved["bright_blue"], "#3373d3")
+        self.assertEqual(resolved["color14"], "#33b3b3")
+
+    def test_minimal_palette_toml_avoids_gray_bleed_and_parses_tolerant(self):
+        """Minimal palette.toml and unquoted #rrggbb values must resolve cleanly."""
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "colors.toml"
+            p.write_text(
+                "background = #1a1b26 # dark bg\n"
+                "foreground = '#c0caf5'\n"
+                'accent = "#7aa2f7"\n',
+                encoding="utf-8",
+            )
+            orig_theme = self.pm.THEME
+            try:
+                self.pm.THEME = p
+                resolved = self.pm.theme()
+            finally:
+                self.pm.THEME = orig_theme
+        self.assertEqual(resolved["background"], "#1a1b26")
+        self.assertEqual(resolved["foreground"], "#c0caf5")
+        self.assertEqual(resolved["bright_foreground"], "#c0caf5")
+        top_c, mid_c, bot_c = self.pm._theme_gradient_stops(resolved)
+        self.assertEqual(top_c, (0x7A, 0xA2, 0xF7))
+        self.assertEqual(mid_c, (0x7A, 0xA2, 0xF7))
+        self.assertEqual(bot_c, (0x7A, 0xA2, 0xF7))
+
     def test_cache_pruning_limits_entries(self):
         """F-06 & F-08: _prune_cache must cap cache subdirectories and prune stale lockfiles."""
         with tempfile.TemporaryDirectory() as td:

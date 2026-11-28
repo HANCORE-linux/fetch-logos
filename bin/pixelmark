@@ -286,26 +286,180 @@ DEFAULT_THEME = {
 MAGICK = shutil.which("magick") or shutil.which("convert")
 
 
+_HEX_RE = re.compile(r"^#?[0-9A-Fa-f]{6}$")
+
+
+def _is_hex(val):
+    return isinstance(val, str) and bool(_HEX_RE.match(val.strip()))
+
+
+def _norm_hex(val):
+    h = val.strip().lstrip("#")
+    return f"#{h}"
+
+
+def _mix_hex(start, end, amount):
+    a, b = rgb(start), rgb(end)
+    r = int(a[0] * (1.0 - amount) + b[0] * amount + 0.5)
+    g = int(a[1] * (1.0 - amount) + b[1] * amount + 0.5)
+    bl = int(a[2] * (1.0 - amount) + b[2] * amount + 0.5)
+    return f"#{r:02x}{g:02x}{bl:02x}"
+
+
 def _parse_toml_fallback(text):
+    """Tolerant colors.toml parser mirroring Omarchy 4.5 omarchy-theme-color."""
     data = {}
     for line in text.splitlines():
-        m = re.match(r'^\s*([A-Za-z0-9_]+)\s*=\s*"([^"]+)"', line)
-        if m:
-            data[m.group(1)] = m.group(2)
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip().strip("\"' ")
+        if not key or key.startswith("#") or not re.match(r"^[A-Za-z0-9_-]+$", key):
+            continue
+        value = value.strip()
+        if not value:
+            continue
+        if value[0] in ("'", '"'):
+            q = value[0]
+            end = value.find(q, 1)
+            if end == -1:
+                continue
+            val = value[1:end].strip()
+        else:
+            # Strip trailing inline comments while preserving leading #rrggbb hex
+            m = re.match(r"^(#[0-9A-Fa-f]{6})(?:\s+#.*)?$", value)
+            if m:
+                val = m.group(1)
+            else:
+                val = value.split("#", 1)[0].strip()
+        if val:
+            data[key] = val
     return data
+
+
+def _resolve_theme_colors(raw):
+    """Resolve Omarchy 4.5 stock & extra/community colors.toml palettes.
+
+    Mirrors /usr/share/omarchy/bin/omarchy-theme-color so third-party themes
+    using ANSI color0..color15, legacy short names (bg/fg/purple), or base
+    semantic colors without bright_* variants resolve identically to Omarchy.
+    """
+    c = {}
+    for k, v in raw.items():
+        if isinstance(v, str):
+            sv = v.strip()
+            if sv:
+                c[k] = _norm_hex(sv) if _is_hex(sv) else sv
+
+    def alias(dst, *srcs):
+        if _is_hex(c.get(dst)):
+            return
+        for s in srcs:
+            if _is_hex(c.get(s)):
+                c[dst] = c[s]
+                return
+
+    # 1. Legacy short-name aliases (canonical names win when both exist)
+    for dst, src in (
+        ("background", "bg"),
+        ("dark_background", "dark_bg"),
+        ("darker_background", "darker_bg"),
+        ("lighter_background", "lighter_bg"),
+        ("foreground", "fg"),
+        ("dark_foreground", "dark_fg"),
+        ("light_foreground", "light_fg"),
+        ("bright_foreground", "bright_fg"),
+    ):
+        alias(dst, src)
+
+    # 2. ANSI-only themes (e.g. extra themes / omarchy-theme-colors-from-alacritty)
+    alias("background", "color0")
+    alias("foreground", "color7")
+
+    for dst, src in (
+        ("red", "color1"),
+        ("green", "color2"),
+        ("yellow", "color3"),
+        ("blue", "color4"),
+        ("magenta", "color5"),
+        ("cyan", "color6"),
+        ("bright_red", "color9"),
+        ("bright_green", "color10"),
+        ("bright_yellow", "color11"),
+        ("bright_blue", "color12"),
+        ("bright_magenta", "color13"),
+        ("bright_cyan", "color14"),
+    ):
+        alias(dst, src)
+    alias("magenta", "purple")
+    alias("bright_magenta", "bright_purple")
+
+    # 3. Derived semantic slots matching omarchy-theme-color
+    alias("light_foreground", "color7", "foreground")
+    alias("bright_foreground", "color15", "foreground")
+    alias("dark_foreground", "color8", "foreground")
+    alias("muted", "color8", "dark_foreground")
+    alias("orange", "yellow")
+    alias("accent", "blue", "bright_blue", "cyan", "foreground")
+
+    for bright_k, base_k in (
+        ("bright_red", "red"),
+        ("bright_yellow", "yellow"),
+        ("bright_green", "green"),
+        ("bright_cyan", "cyan"),
+        ("bright_blue", "blue"),
+        ("bright_magenta", "magenta"),
+    ):
+        if not _is_hex(c.get(bright_k)) and _is_hex(c.get(base_k)):
+            c[bright_k] = _mix_hex(c[base_k], "#ffffff", 0.20)
+
+    # 4. Reverse-alias semantic names back to color0..color15 for consumers
+    for dst, src in (
+        ("color0", "background"),
+        ("color1", "red"),
+        ("color2", "green"),
+        ("color3", "yellow"),
+        ("color4", "blue"),
+        ("color5", "magenta"),
+        ("color6", "cyan"),
+        ("color7", "foreground"),
+        ("color8", "muted"),
+        ("color9", "bright_red"),
+        ("color10", "bright_green"),
+        ("color11", "bright_yellow"),
+        ("color12", "bright_blue"),
+        ("color13", "bright_magenta"),
+        ("color14", "bright_cyan"),
+        ("color15", "bright_foreground"),
+    ):
+        alias(dst, src)
+
+    # 5. Backfill only essential defaults so partial themes don't inherit gray
+    #    bright_cyan/bright_blue over their own accent/foreground colors.
+    for key in ("background", "foreground", "bright_foreground", "muted", "accent", "orange", "red", "bright_red"):
+        if not _is_hex(c.get(key)):
+            c[key] = DEFAULT_THEME[key]
+    return c
 
 
 def theme():
     for path in (Path.home() / ".config/fastfetch/palette.toml", THEME):
-        try:
-            if tomllib is not None:
+        if not path.is_file():
+            continue
+        data = None
+        if tomllib is not None:
+            try:
                 with open(path, "rb") as f:
                     data = tomllib.load(f)
-            else:
-                data = _parse_toml_fallback(path.read_text(encoding="utf-8"))
-            return {**DEFAULT_THEME, **data}
-        except Exception:
-            continue
+            except Exception:
+                data = None
+        if not isinstance(data, dict):
+            try:
+                data = _parse_toml_fallback(path.read_text(encoding="utf-8", errors="replace"))
+            except OSError:
+                continue
+        if data:
+            return _resolve_theme_colors(data)
     return dict(DEFAULT_THEME)
 
 
