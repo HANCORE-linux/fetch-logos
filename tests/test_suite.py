@@ -96,7 +96,7 @@ class TestPixelmarkUnit(unittest.TestCase):
         out = self.pm._kitty_image(png)
         parts = re.findall(r"\x1b_G([^;]*);([^\x1b]*)\x1b\\", out)
         self.assertGreater(len(parts), 1)
-        self.assertTrue(parts[0][0].startswith("a=T,f=100,q=2,C=1,"))
+        self.assertTrue(parts[0][0].startswith("a=T,f=100,q=2,C=1,i=1,p=1,"))
         self.assertTrue(all(c.endswith("m=1") for c, _ in parts[:-1]))
         self.assertEqual(parts[-1][0], "m=0")
         self.assertTrue(all(len(d) <= 4096 for _, d in parts))

@@ -447,12 +447,14 @@ def _to_sixel(cmd):
 
 
 def _kitty_image(png):
-    # Kitty graphics protocol: transmit+display PNG, quiet (q=2), keep cursor in place (C=1), 4096-byte chunks
+    # Kitty graphics protocol: transmit+display PNG, quiet (q=2), keep cursor in place (C=1),
+    # fixed placeholder ID (i=1,p=1) swapped to a per-run ID at display time so animation frames
+    # replace in-place without stacking 38 images in kitty RAM.
     data = base64.b64encode(png).decode("ascii")
     chunks = [data[i:i + 4096] for i in range(0, len(data), 4096)] or [""]
     out = []
     for i, chunk in enumerate(chunks):
-        head = "a=T,f=100,q=2,C=1," if i == 0 else ""
+        head = "a=T,f=100,q=2,C=1,i=1,p=1," if i == 0 else ""
         out.append(f"\x1b_G{head}m={int(i < len(chunks) - 1)};{chunk}\x1b\\")
     return "".join(out)
 
@@ -651,7 +653,7 @@ CACHE_THEME_KEYS = (
 
 
 def _cache_key(kind, distro, img_px, t, asset_paths):
-    parts = [kind, distro, str(img_px), theme_gen(), str(MAGICK or ""), "v6", GRAPHICS]
+    parts = [kind, distro, str(img_px), theme_gen(), str(MAGICK or ""), "v7", GRAPHICS]
     for k in CACHE_THEME_KEYS:
         parts.append(f"{k}={str(t.get(k, '')).strip().lower()}")
     for p in asset_paths:
@@ -858,10 +860,11 @@ def _ensure_reveal_frames(kind, src_path, erase_box, draw_box, eyes, direction, 
                     blur = "0x8"
                 six = _to_sixel([
                     MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}",
-                    str(body_bg),
+                    "(", str(body_bg),
                     "(", "-size", f"{img_px}x{img_px}", "xc:black",
                     "-fill", f"gray({round(fade * 100)}%)", "-draw", rect,
                     "-blur", blur, ")",
+                    "-alpha", "off", "-compose", "CopyOpacity", "-composite", ")",
                     "-compose", "Over", "-composite", "sixel:-",
                 ])
                 (out_dir / f"{i:02d}.six").write_text(six, encoding="ascii")
@@ -991,7 +994,7 @@ def _sixel_decrypt(kind):
         elif kind == "crt":
             frames = _ensure_reveal_frames("crt", CRT_SRC, (0.215, 0.785, 0.755, 0.895), (0.225, 0.775, 0.762, 0.888), ((0.425, 0.575), 0.348, 0.012), "center", img_px, t)
         elif kind == "marine":
-            frames = _ensure_reveal_frames("marine", MARINE_SRC, (0.090, 0.910, 0.825, 0.925), (0.100, 0.900, 0.830, 0.920), ("lens", ((0.432, 0.483, 0.183, 0.214), (0.515, 0.562, 0.183, 0.214))), "down", img_px, t)
+            frames = _ensure_reveal_frames("marine", MARINE_SRC, (0.095, 0.905, 0.822, 0.928), (0.100, 0.900, 0.830, 0.920), ("lens", ((0.432, 0.483, 0.183, 0.214), (0.515, 0.562, 0.183, 0.214))), "down", img_px, t)
         elif kind == "ufo":
             frames = _ensure_reveal_frames("ufo", UFO_SRC, (0.220, 0.780, 0.765, 0.905), (0.228, 0.772, 0.770, 0.900), ((0.478, 0.520), 0.2275, 0.008), "down", img_px, t)
         else:
@@ -1041,6 +1044,9 @@ def _sixel_decrypt(kind):
     n = max(len(lines), 16)
     reserve = n + 2
     rng = random.Random()
+    if GRAPHICS == "kitty":
+        run_id = rng.randint(1000, 0xFFFFFF)
+        frames = [f.replace(",i=1,", f",i={run_id},", 1) for f in frames]
     sys.stdout.write("\x1b[?25l" + "\n" * reserve + f"\x1b[{reserve}A\r\x1b7")
     sys.stdout.flush()
 

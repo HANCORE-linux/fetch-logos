@@ -14,10 +14,6 @@ Opinionated for **Omarchy · Arch Linux · CachyOS · NixOS**
 
 ![Demo](assets/demo.gif)
 
-<sub>Space Marine in <code>kitty</code> (kitty graphics protocol)</sub>
-
-![Space Marine in kitty](assets/kitty-marine.gif)
-
 </div>
 
 ## Requirements
