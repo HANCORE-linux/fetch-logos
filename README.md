@@ -20,7 +20,7 @@ Opinionated for **Omarchy · Arch Linux · CachyOS · NixOS**
 
 - GNU/Linux with standard GNU coreutils (`bash`, `grep`, `sed`, `tr`, `stat`, `df`, `free`, `lsblk`, `sha256sum`)
 - `fastfetch` (>= 2.x), `python3` (>= 3.8), and `imagemagick` (6 or 7, built with Sixel coder)
-- Sixel graphics are enabled automatically in `foot`, `wezterm`, `konsole`, `mlterm`, `contour`, `mintty`, and Windows Terminal (via VT DA1 probe + allowlist); terminals without Sixel (e.g. `kitty`, `ghostty`, `alacritty`, or `tmux`) fall back cleanly to the ASCII distro mark
+- Sixel graphics are enabled automatically in `foot`, `wezterm`, `konsole`, `mlterm`, `contour`, `mintty`, and Windows Terminal (via VT DA1 probe + allowlist); `kitty` renders the same animated logos through the kitty graphics protocol; other terminals without either (e.g. `alacritty` or `tmux`) fall back cleanly to the ASCII distro mark
 - Auto-detects your distro and adapts live to Omarchy's active theme (or `~/.config/fastfetch/palette.toml` on other distros)
 
 ```bash
@@ -45,7 +45,7 @@ Installs into user-space (`~/.local/share/fetch-logos`, `~/.cache/fetch-logos`, 
 ```bash
 fastfetch           # run active logo
 fastfetch -list     # interactive keyboard picker (↑/↓, Enter)
-fastfetch toggle    # cycle: hand -> ghost -> noir -> giant -> reaper -> samurai -> wolf -> dragon -> crt -> ufo -> mark
+fastfetch toggle    # cycle: hand -> ghost -> noir -> giant -> reaper -> samurai -> wolf -> dragon -> crt -> ufo -> marine -> mark
 fastfetch hand      # Hand of Code
 fastfetch ghost     # Ghost Grid
 fastfetch noir      # Noir Operator
@@ -56,6 +56,7 @@ fastfetch wolf      # Cyber Wolf
 fastfetch dragon    # BBS Dragon
 fastfetch crt       # Retro CRT
 fastfetch ufo       # Alien UFO
+fastfetch marine    # Space Marine
 fastfetch omarchy   # Distro pixel mark
 fastfetch default   # Stock fastfetch default (without uninstalling)
 ```
@@ -63,6 +64,7 @@ fastfetch default   # Stock fastfetch default (without uninstalling)
 Environment overrides:
 - `PIXELMARK_DISTRO=omarchy|arch|cachyos|nixos` — override detected distro
 - `PIXELMARK_SIXEL=0|1` — force-disable or force-enable Sixel rendering (e.g. inside `tmux`)
+- `PIXELMARK_KITTY=0|1` — force-disable or force-enable kitty graphics protocol rendering (e.g. to try it in `ghostty`)
 - `PIXELMARK_CELL=WxH` — override terminal cell pixel size (e.g. `8x16`) when the TTY does not report pixel dimensions
 
 ## Update
