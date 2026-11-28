@@ -217,6 +217,40 @@ class TestPixelmarkUnit(unittest.TestCase):
         self.assertEqual(mid_c, (0x7A, 0xA2, 0xF7))
         self.assertEqual(bot_c, (0x7A, 0xA2, 0xF7))
 
+    def test_legacy_quirky_colors_toml_syntax(self):
+        """Old colors.toml with [sections], 0x/#RGB/#RRGGBBAA/rgb(), duplicates, mixed case."""
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "colors.toml"
+            p.write_text(
+                "# legacy quirky theme\n"
+                "[colors.primary]\n"
+                "Background = 0x101418,\n"
+                "Foreground = #def\n"
+                "[colors.normal]\n"
+                "red = \"rgb(220, 40, 60)\"\n"
+                "blue = \"#224488ff\"\n"
+                "cyan = \"rgb(00aa99)\"\n"
+                "[colors.bright]\n"
+                "cyan = \"#33eedd\"\n"
+                "cyan = \"#44ffee\"\n"  # duplicate key breaks strict tomllib
+                "blue = \"0x5588ff\"\n",
+                encoding="utf-8",
+            )
+            orig_theme = self.pm.THEME
+            try:
+                self.pm.THEME = p
+                resolved = self.pm.theme()
+            finally:
+                self.pm.THEME = orig_theme
+        self.assertEqual(resolved["background"], "#101418")
+        self.assertEqual(resolved["foreground"], "#ddeeff")
+        self.assertEqual(resolved["red"], "#dc283c")
+        self.assertEqual(resolved["blue"], "#224488")
+        self.assertEqual(resolved["cyan"], "#00aa99")
+        self.assertEqual(resolved["bright_cyan"], "#44ffee")
+        self.assertEqual(resolved["bright_blue"], "#5588ff")
+        self.assertEqual(resolved["accent"], "#224488")
+
     def test_cache_pruning_limits_entries(self):
         """F-06 & F-08: _prune_cache must cap cache subdirectories and prune stale lockfiles."""
         with tempfile.TemporaryDirectory() as td:
