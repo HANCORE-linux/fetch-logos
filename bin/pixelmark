@@ -45,6 +45,7 @@ DRAGON_SRC = ASSETS_DIR / "cyber-dragon.png"
 CRT_SRC = ASSETS_DIR / "cyber-crt.png"
 UFO_SRC = ASSETS_DIR / "cyber-ufo.png"
 MARINE_SRC = ASSETS_DIR / "space-marine.png"
+SENTINEL_SRC = ASSETS_DIR / "cyber-sentinel.png"
 MARKS_DIR = ASSETS_DIR / "marks"
 
 DISTRO_WORDS = {
@@ -227,7 +228,7 @@ RIGHT = " ▕🮇🮈▐🮉🮊🮋█"
 CSI = re.compile(r"\x1b\[([0-9;?]*)([A-Za-z])")
 G_JUMP = re.compile(r"\x1b\[(\d*)G")
 GLYPHS = "0123456789abcdef░▒▓/_-:"
-MODES = ["hand", "ghost", "noir", "giant", "reaper", "samurai", "wolf", "dragon", "crt", "ufo", "marine", "mark"]
+MODES = ["hand", "ghost", "noir", "giant", "reaper", "samurai", "wolf", "dragon", "crt", "ufo", "marine", "sentinel", "mark"]
 PICK_ITEMS = [
     ("hand", "Hand of Code"),
     ("ghost", "Ghost Grid"),
@@ -240,6 +241,7 @@ PICK_ITEMS = [
     ("crt", "Retro CRT"),
     ("ufo", "Alien UFO"),
     ("marine", "Space Marine"),
+    ("sentinel", "MHD Sentinel"),
     ("mark", "Distro pixel mark"),
     ("default", "Stock fastfetch default"),
 ]
@@ -429,6 +431,8 @@ def set_logo_mode(mode):
         m = "ufo"
     elif mode in ("marine", "spacemarine", "astartes"):
         m = "marine"
+    elif mode in ("sentinel", "doom", "mask"):
+        m = "sentinel"
     else:
         m = "hand"
     MODE_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -1039,6 +1043,8 @@ def _sixel_decrypt(kind):
             frames = _ensure_reveal_frames("crt", CRT_SRC, (0.215, 0.785, 0.755, 0.895), (0.225, 0.775, 0.762, 0.888), ((0.425, 0.575), 0.348, 0.012), "center", img_px, t)
         elif kind == "marine":
             frames = _ensure_reveal_frames("marine", MARINE_SRC, (0.220, 0.780, 0.770, 0.910), (0.228, 0.772, 0.775, 0.905), ("lens", ((0.4379, 0.4853, 0.1510, 0.1798), (0.5151, 0.5588, 0.1510, 0.1798))), "down", img_px, t)
+        elif kind == "sentinel":
+            frames = _ensure_reveal_frames("sentinel", SENTINEL_SRC, (0.132, 0.862, 0.655, 0.815), (0.145, 0.850, 0.660, 0.805), ((0.370, 0.620), 0.435, 0.011), "center", img_px, t)
         elif kind == "ufo":
             frames = _ensure_reveal_frames("ufo", UFO_SRC, (0.220, 0.780, 0.765, 0.905), (0.228, 0.772, 0.770, 0.900), ((0.478, 0.520), 0.2275, 0.008), "down", img_px, t)
         else:
@@ -1333,6 +1339,7 @@ def decrypt():
         "crt": CRT_SRC,
         "ufo": UFO_SRC,
         "marine": MARINE_SRC,
+        "sentinel": SENTINEL_SRC,
     }
     if mode in assets and assets[mode].exists() and sixel_ok:
         try:
