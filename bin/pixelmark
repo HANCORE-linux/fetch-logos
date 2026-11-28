@@ -1038,7 +1038,7 @@ def _sixel_decrypt(kind):
         elif kind == "crt":
             frames = _ensure_reveal_frames("crt", CRT_SRC, (0.215, 0.785, 0.755, 0.895), (0.225, 0.775, 0.762, 0.888), ((0.425, 0.575), 0.348, 0.012), "center", img_px, t)
         elif kind == "marine":
-            frames = _ensure_reveal_frames("marine", MARINE_SRC, (0.220, 0.780, 0.770, 0.910), (0.228, 0.772, 0.775, 0.905), ("lens", ((0.4429, 0.4857, 0.1992, 0.2254), (0.5126, 0.5521, 0.1992, 0.2254))), "down", img_px, t)
+            frames = _ensure_reveal_frames("marine", MARINE_SRC, (0.220, 0.780, 0.770, 0.910), (0.228, 0.772, 0.775, 0.905), ("lens", ((0.4379, 0.4853, 0.1510, 0.1798), (0.5151, 0.5588, 0.1510, 0.1798))), "down", img_px, t)
         elif kind == "ufo":
             frames = _ensure_reveal_frames("ufo", UFO_SRC, (0.220, 0.780, 0.765, 0.905), (0.228, 0.772, 0.770, 0.900), ((0.478, 0.520), 0.2275, 0.008), "down", img_px, t)
         else:
