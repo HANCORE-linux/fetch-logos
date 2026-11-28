@@ -435,11 +435,17 @@ def _to_sixel(cmd):
     return subprocess.check_output(cmd).decode("ascii", errors="ignore")
 
 
+def _theme_gradient_stops(t):
+    mid_c = rgb(t.get("accent") or t.get("blue") or t.get("foreground", "#ffffff"))
+    bot_c = rgb(t.get("bright_blue") or t.get("accent") or t.get("foreground", "#ffffff"))
+    top_c = rgb(t.get("bright_cyan") or t.get("cyan") or t.get("green") or t.get("color2") or t.get("accent", "#ffffff"))
+    return top_c, mid_c, bot_c
+
+
 def _theme_remap(src_path, dst_path, img_px, t):
     bg = rgb(t.get("background", "#090b09"))
     fg_c = rgb(t.get("bright_foreground") or t.get("foreground", "#d8dcc8"))
-    acc = rgb(t.get("green") or t.get("accent") or t.get("foreground", "#7a8756"))
-    mid = mix(bg, acc, 0.55)
+    top_c, mid_c, bot_c = _theme_gradient_stops(t)
     cross = rgb(t.get("orange") or t.get("bright_red") or t.get("red") or t.get("accent", "#d96b27"))
 
     raw = subprocess.check_output([MAGICK, str(src_path), "-resize", f"{img_px}x{img_px}!", "ppm:-"])
@@ -459,22 +465,30 @@ def _theme_remap(src_path, dst_path, img_px, t):
     px = memoryview(raw)[idx:]
     out = bytearray(len(px))
 
-    for p in range(0, len(px), 3):
-        r, g, b = px[p], px[p + 1], px[p + 2]
-        lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
-        if lum < 0.08:
-            nr, ng, nb = bg
-        elif r - g > 22 and r - b > 38:
-            nr, ng, nb = mix(bg, cross, min(1.0, (lum - 0.08) / 0.50))
-        else:
-            v = min(1.0, (lum - 0.08) / 0.80)
-            if v < 0.35:
-                nr, ng, nb = mix(bg, mid, v / 0.35)
-            elif v < 0.72:
-                nr, ng, nb = mix(mid, acc, (v - 0.35) / 0.37)
+    denom_y = max(1, h - 1)
+    for y in range(h):
+        f = y / denom_y
+        acc = mix(top_c, mid_c, f * 2) if f < 0.5 else mix(mid_c, bot_c, (f - 0.5) * 2)
+        mid = mix(bg, acc, 0.55)
+        hi = mix(acc, fg_c, 0.55)
+        row_off = y * w * 3
+        for x in range(w):
+            p = row_off + x * 3
+            r, g, b = px[p], px[p + 1], px[p + 2]
+            lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+            if lum < 0.08:
+                nr, ng, nb = bg
+            elif r - g > 22 and r - b > 38:
+                nr, ng, nb = mix(bg, cross, min(1.0, (lum - 0.08) / 0.50))
             else:
-                nr, ng, nb = mix(acc, fg_c, (v - 0.72) / 0.28)
-        out[p], out[p + 1], out[p + 2] = nr, ng, nb
+                v = min(1.0, (lum - 0.08) / 0.80)
+                if v < 0.35:
+                    nr, ng, nb = mix(bg, mid, v / 0.35)
+                elif v < 0.72:
+                    nr, ng, nb = mix(mid, acc, (v - 0.35) / 0.37)
+                else:
+                    nr, ng, nb = mix(acc, hi, (v - 0.72) / 0.28)
+            out[p], out[p + 1], out[p + 2] = nr, ng, nb
 
     subprocess.run(
         [MAGICK, "ppm:-", str(dst_path)],
@@ -539,8 +553,11 @@ def _stamp_giant_chest(src_path, dst_path, distro):
 def _draw_distro_wordmark(img_path, box, word, img_px, t, align_bottom=False):
     bg_hex = t.get("background", "#101315")
     fg_c = rgb(t.get("bright_foreground") or t.get("foreground", "#cacccc"))
-    mid_c = rgb(t.get("green") or t.get("accent") or t.get("foreground", "#9fa5a9"))
-    low_c = mix(rgb(bg_hex), mid_c, 0.72)
+    top_c, mid_stop, bot_c = _theme_gradient_stops(t)
+    fy = (box[2] + box[3]) / 2.0
+    band_c = mix(top_c, mid_stop, fy * 2) if fy < 0.5 else mix(mid_stop, bot_c, (fy - 0.5) * 2)
+    hi_c = mix(band_c, fg_c, 0.55)
+    low_c = mix(rgb(bg_hex), band_c, 0.72)
     hx = lambda c: f"#{c[0]:02x}{c[1]:02x}{c[2]:02x}"
 
     bx, by = img_px * box[0], img_px * box[2]
@@ -575,7 +592,7 @@ def _draw_distro_wordmark(img_path, box, word, img_px, t, align_bottom=False):
                 cmd += ["-draw", f"rectangle {x0},{y0} {x1},{y1}"]
     for y in range(gh):
         ly = y - 1
-        col = hx(fg_c) if ly < 4 else (hx(mid_c) if ly < 7 else hx(low_c))
+        col = hx(hi_c) if ly < 4 else (hx(band_c) if ly < 7 else hx(low_c))
         cmd += ["-fill", col]
         for x in range(gw):
             if grid[y][x] == 1:
@@ -596,7 +613,7 @@ CACHE_THEME_KEYS = (
 
 
 def _cache_key(kind, distro, img_px, t, asset_paths):
-    parts = [kind, distro, str(img_px), theme_gen(), str(MAGICK or ""), "v5"]
+    parts = [kind, distro, str(img_px), theme_gen(), str(MAGICK or ""), "v6"]
     for k in CACHE_THEME_KEYS:
         parts.append(f"{k}={str(t.get(k, '')).strip().lower()}")
     for p in asset_paths:
@@ -688,7 +705,6 @@ def _build_cached_frames(kind, key, total_frames, build_fn):
 def _ensure_hand_frames(img_px, t):
     distro = detect_distro()
     bg = t.get("background", "#000000")
-    acc = t.get("accent") or t.get("blue") or t.get("foreground", "#ffffff")
     key = _cache_key("hand", distro, img_px, t, (HAND_SRC, HAND_EMPTY))
     n_rise, n_word = 24, 14
     total_frames = n_rise + n_word
@@ -696,21 +712,11 @@ def _ensure_hand_frames(img_px, t):
     def build(out_dir):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            full_fg, hand_fg = tmp / "full_fg.png", tmp / "hand_fg.png"
             hand_bg, full_bg = tmp / "hand_bg.png", tmp / "full_bg.png"
 
-            for src, dst in ((HAND_SRC, full_fg), (HAND_EMPTY, hand_fg)):
-                subprocess.run([
-                    MAGICK, str(src),
-                    "-colorspace", "Gray", "-level", "18%,100%", "-colorspace", "sRGB",
-                    "-alpha", "set", "-fuzz", "5%", "-transparent", "black",
-                    "-channel", "RGB", "-fill", acc, "-colorize", "25%", "+channel",
-                    "-resize", f"{img_px}x{img_px}!", str(dst),
-                ], check=True)
-
-            subprocess.run([MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}", str(hand_fg), "-composite", str(hand_bg)], check=True)
+            _theme_remap(HAND_EMPTY, hand_bg, img_px, t)
             if distro == "omarchy":
-                subprocess.run([MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}", str(full_fg), "-composite", str(full_bg)], check=True)
+                _theme_remap(HAND_SRC, full_bg, img_px, t)
             else:
                 shutil.copy2(hand_bg, full_bg)
                 _draw_distro_wordmark(full_bg, (0.130, 0.890, 0.178, 0.368), DISTRO_WORDS[distro], img_px, t, align_bottom=True)
@@ -720,12 +726,19 @@ def _ensure_hand_frames(img_px, t):
                 eased = p * p * (3.0 - 2.0 * p)
                 y_off = round(img_px * (1.0 - eased))
                 fade = min(1.0, p / 0.35) if p < 0.35 else 1.0
-                fade = fade * fade * (3.0 - 2.0 * fade)
-                six = _to_sixel([
-                    MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}",
-                    "(", str(hand_fg), "-alpha", "set", "-channel", "A", "-evaluate", "multiply", f"{fade:.2f}", "+channel", ")",
-                    "-geometry", f"+0+{y_off}", "-compose", "Over", "-composite", "sixel:-",
-                ])
+                fade_pct = round((fade * fade * (3.0 - 2.0 * fade)) * 100)
+                if fade_pct >= 100:
+                    six = _to_sixel([
+                        MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}",
+                        str(hand_bg), "-geometry", f"+0+{y_off}", "-compose", "Over", "-composite", "sixel:-",
+                    ])
+                else:
+                    six = _to_sixel([
+                        MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}",
+                        "(", "-size", f"{img_px}x{img_px}", f"xc:{bg}",
+                        str(hand_bg), "-geometry", f"+0+{y_off}", "-compose", "Over", "-composite", ")",
+                        "-compose", "Blend", "-define", f"compose:args={fade_pct}", "-composite", "sixel:-",
+                    ])
                 (out_dir / f"{i:02d}.six").write_text(six, encoding="ascii")
                 return six
 
