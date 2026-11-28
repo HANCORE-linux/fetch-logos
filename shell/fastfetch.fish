@@ -10,7 +10,7 @@ function fastfetch --wraps=fastfetch
                     "$pm" toggle; or return $status
                     "$pm" decrypt
                     return $status
-                case hand ghost skull noir operator giant mecha city reaper grim scythe samurai ronin kabuto wolf hound dire dragon gargoyle beast crt monitor tv ufo alien saucer marine spacemarine astartes sentinel doom mask mark omarchy default stock vanilla off
+                case hand ghost skull noir operator giant mecha city reaper grim scythe samurai ronin kabuto wolf hound dire dragon gargoyle beast crt monitor tv ufo alien saucer marine spacemarine astartes sentinel doom mask cyberpunk cyborg neuromancer agent mark omarchy default stock vanilla off
                     "$pm" use $argv[1]; or return $status
                     "$pm" decrypt
                     return $status
