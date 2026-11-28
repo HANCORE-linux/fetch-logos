@@ -337,4 +337,4 @@ echo "Installed fetch-logos ($DISTRO)."
 if ! command -v magick >/dev/null 2>&1 && ! command -v convert >/dev/null 2>&1; then
   echo "Note: install imagemagick for Sixel logos (Arch/CachyOS: sudo pacman -S imagemagick | NixOS: pkgs.imagemagick)."
 fi
-echo "Run 'fastfetch' (or 'fastfetch -list' / 'fastfetch hand|ghost|noir|giant|reaper|samurai|wolf|dragon|crt|omarchy|default|toggle')."
+echo "Run 'fastfetch' (or 'fastfetch -list' / 'fastfetch hand|ghost|noir|giant|reaper|samurai|wolf|dragon|crt|ufo|omarchy|default|toggle')."

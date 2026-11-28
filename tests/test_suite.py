@@ -195,7 +195,7 @@ class TestPixelmarkUnit(unittest.TestCase):
             env = dict(os.environ, HOME=td)
             r = subprocess.run([sys.executable, str(PM_PATH), "pick"], env=env, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
-            for name in ("hand", "reaper", "samurai", "wolf", "dragon", "crt", "omarchy", "default"):
+            for name in ("hand", "reaper", "samurai", "wolf", "dragon", "crt", "ufo", "omarchy", "default"):
                 self.assertIn(name, r.stdout)
 
 

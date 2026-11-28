@@ -45,7 +45,7 @@ Installs into user-space (`~/.local/share/fetch-logos`, `~/.cache/fetch-logos`, 
 ```bash
 fastfetch           # run active logo
 fastfetch -list     # interactive keyboard picker (↑/↓, Enter)
-fastfetch toggle    # cycle: hand -> ghost -> noir -> giant -> reaper -> samurai -> wolf -> dragon -> crt -> mark
+fastfetch toggle    # cycle: hand -> ghost -> noir -> giant -> reaper -> samurai -> wolf -> dragon -> crt -> ufo -> mark
 fastfetch hand      # Hand of Code
 fastfetch ghost     # Ghost Grid
 fastfetch noir      # Noir Operator
@@ -55,6 +55,7 @@ fastfetch samurai   # Cyber Samurai
 fastfetch wolf      # Cyber Wolf
 fastfetch dragon    # BBS Dragon
 fastfetch crt       # Retro CRT
+fastfetch ufo       # Alien UFO
 fastfetch omarchy   # Distro pixel mark
 fastfetch default   # Stock fastfetch default (without uninstalling)
 ```
