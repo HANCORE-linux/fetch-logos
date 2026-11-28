@@ -18,19 +18,25 @@ Opinionated for **Omarchy · Arch Linux · CachyOS · NixOS · Ubuntu**
 
 ## Requirements
 
+- GNU/Linux with standard GNU coreutils (`bash`, `grep`, `sed`, `tr`, `stat`, `df`, `free`, `lsblk`, `sha256sum`)
 - `fastfetch` (>= 2.x), `python3` (>= 3.8), and `imagemagick` (6 or 7, built with Sixel coder)
-- Sixel graphics are enabled automatically in `foot`, `wezterm`, `konsole`, `mlterm`, `contour`, `mintty`, and Windows Terminal; terminals without Sixel (e.g. `kitty`, `ghostty`, `alacritty`, or `tmux`) fall back cleanly to the ASCII distro mark
+- Sixel graphics are enabled automatically in `foot`, `wezterm`, `konsole`, `mlterm`, `contour`, `mintty`, and Windows Terminal (via VT DA1 probe + allowlist); terminals without Sixel (e.g. `kitty`, `ghostty`, `alacritty`, or `tmux`) fall back cleanly to the ASCII distro mark
 - Auto-detects your distro and adapts live to Omarchy's active theme (or `~/.config/fastfetch/palette.toml` on other distros)
 
 ```bash
 # Arch Linux / CachyOS
 sudo pacman -S fastfetch python imagemagick
 
-# Ubuntu
+# Ubuntu 26.04+
 sudo apt install fastfetch python3 imagemagick
 
-# NixOS
-nix-env -iA nixos.fastfetch nixos.python3 nixos.imagemagick
+# Ubuntu 22.04 / 24.04 LTS
+# fastfetch is not in the default Ubuntu apt repositories prior to 26.04.
+# Download and verify the official .deb from https://github.com/fastfetch-cli/fastfetch/releases first, then:
+sudo apt install python3 imagemagick
+
+# NixOS (add to environment.systemPackages or install into profile)
+nix profile install nixpkgs#fastfetch nixpkgs#python3 nixpkgs#imagemagick
 ```
 
 ## Install
@@ -40,7 +46,7 @@ git clone https://github.com/HANCORE-linux/fetch-logos.git ~/.local/share/fetch-
 ~/.local/share/fetch-logos-repo/install.sh
 ```
 
-Installs into user-space (`~/.local/share/fetch-logos`, `~/.cache/fetch-logos`, `~/.config/fastfetch/config.jsonc`, `~/.config/fish/functions/fastfetch.fish`, and a marked block in `~/.bashrc` / `~/.zshrc`). Never touches `/usr/share/omarchy`, `/etc/fastfetch`, or symlinked dotfiles (e.g. NixOS Home Manager). Existing user configs and Fish functions are backed up before replacement, and locally modified configs are preserved on updates unless `--force` is passed.
+Installs into user-space (`~/.local/share/fetch-logos`, `~/.cache/fetch-logos`, `~/.config/fastfetch/config.jsonc`, `~/.config/fish/functions/fastfetch.fish`, and a marked block in `~/.bashrc` / `~/.zshrc`). Never touches `/usr/share/omarchy`, `/etc/fastfetch`, or symlinked dotfiles — including files beneath symlinked parent directories (e.g. NixOS Home Manager / GNU Stow). Existing user configs and Fish functions are backed up before replacement, failed installs roll back cleanly to the previous payload, and locally modified configs are preserved on updates unless `--force` is passed.
 
 ## Usage
 
@@ -69,9 +75,14 @@ Environment overrides:
 ## Update
 
 ```bash
-~/.local/share/fetch-logos-repo/update.sh --check   # preview incoming commits first
-~/.local/share/fetch-logos-repo/update.sh           # apply update (keeps your chosen distro & edited config)
+~/.local/share/fetch-logos-repo/update.sh --check   # preview incoming commits & diffstat first
+~/.local/share/fetch-logos-repo/update.sh           # preview, prompt for confirmation, and apply update
+~/.local/share/fetch-logos-repo/update.sh --yes     # non-interactive update (keeps your distro & edited config)
 ```
+
+Optional integrity flags:
+- `--verify-signatures` — verify GPG/SSH signature on the incoming commit or tag before merging
+- `--tag <tag>` — update only to a specific release tag
 
 ## Uninstall
 

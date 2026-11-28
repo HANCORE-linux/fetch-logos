@@ -106,17 +106,43 @@ class TestPixelmarkUnit(unittest.TestCase):
         self.assertNotEqual(k1, k3)
 
     def test_cache_pruning_limits_entries(self):
-        """F-06: _prune_cache must cap cache subdirectories to keep."""
+        """F-06 & F-08: _prune_cache must cap cache subdirectories and prune stale lockfiles."""
         with tempfile.TemporaryDirectory() as td:
             mode_dir = Path(td)
             for i in range(10):
                 d = mode_dir / f"entry_{i:02d}"
                 d.mkdir()
                 (d / ".complete").write_text("ok\n")
+                lf = mode_dir / f".entry_{i:02d}.lock"
+                lf.write_text("")
                 os.utime(d, (1000 + i, 1000 + i))
+                os.utime(lf, (1000 + i, 1000 + i))
+            orphan = mode_dir / ".orphan_dead.lock"
+            orphan.write_text("")
+            os.utime(orphan, (100, 100))
+
             self.pm._prune_cache(mode_dir, keep=4)
             remaining = sorted(p.name for p in mode_dir.iterdir() if p.is_dir())
             self.assertEqual(remaining, ["entry_06", "entry_07", "entry_08", "entry_09"])
+            self.assertFalse((mode_dir / ".entry_00.lock").exists())
+            self.assertFalse(orphan.exists())
+            self.assertTrue((mode_dir / ".entry_09.lock").exists())
+
+    def test_term_signal_guard_runs_finally_on_sigterm(self):
+        """F-08: _TermSignalGuard converts SIGTERM so finally blocks restore cursor/termios."""
+        import signal
+        restored = False
+        caught = None
+        try:
+            with self.pm._TermSignalGuard():
+                try:
+                    os.kill(os.getpid(), signal.SIGTERM)
+                finally:
+                    restored = True
+        except self.pm._SignalExit as exc:
+            caught = exc.signum
+        self.assertTrue(restored)
+        self.assertEqual(caught, signal.SIGTERM)
 
     def test_fastfetch_error_propagation(self):
         """F-03: Non-zero fastfetch exit code and stderr must propagate from pixelmark decrypt."""
@@ -299,6 +325,178 @@ class TestInstallUninstallLifecycle(unittest.TestCase):
             r2 = subprocess.run(["/usr/bin/env", "bash", str(REPO / "install.sh")], env=env_no_ff, capture_output=True, text=True)
             self.assertNotEqual(r2.returncode, 0)
             self.assertFalse((home / ".local/share/fetch-logos").exists())
+
+    def test_symlinked_parent_directories_untouched(self):
+        """Audit F-01: Symlinked parent dirs (Home Manager / Stow) must never be mutated or written to."""
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            ext_ff = home / "nix-store-ff"
+            ext_fish = home / "nix-store-fish"
+            ext_ff.mkdir()
+            ext_fish.mkdir()
+            ext_cfg = ext_ff / "config.jsonc"
+            ext_fn = ext_fish / "fastfetch.fish"
+            ext_cfg.write_text('{"external": true}\n')
+            ext_fn.write_text("# external fish\n")
+
+            (home / ".config/fish").mkdir(parents=True)
+            (home / ".config/fastfetch").symlink_to(ext_ff)
+            (home / ".config/fish/functions").symlink_to(ext_fish)
+
+            env = self._env_with_home(home)
+            r1 = subprocess.run([str(REPO / "install.sh"), "nixos"], env=env, capture_output=True, text=True)
+            self.assertEqual(r1.returncode, 0, r1.stderr)
+            self.assertEqual(ext_cfg.read_text(), '{"external": true}\n')
+            self.assertEqual(ext_fn.read_text(), "# external fish\n")
+            self.assertEqual(sorted(p.name for p in ext_ff.iterdir()), ["config.jsonc"])
+            self.assertEqual(sorted(p.name for p in ext_fish.iterdir()), ["fastfetch.fish"])
+
+            r2 = subprocess.run([str(REPO / "uninstall.sh")], env=env, capture_output=True, text=True)
+            self.assertEqual(r2.returncode, 0, r2.stderr)
+            self.assertEqual(ext_cfg.read_text(), '{"external": true}\n')
+            self.assertEqual(ext_fn.read_text(), "# external fish\n")
+
+    def test_failed_install_rolls_back_previous_payload(self):
+        """Audit F-03: Install failure must preserve/restore the previous working payload."""
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            data_dir = home / ".local/share/fetch-logos"
+            data_dir.mkdir(parents=True)
+            sentinel = data_dir / "sentinel.txt"
+            sentinel.write_text("previous-good-payload\n")
+
+            # Case 1: invalid file type at config.jsonc (directory) rejected before mutation
+            (home / ".config/fastfetch/config.jsonc").mkdir(parents=True)
+            env = self._env_with_home(home)
+            r1 = subprocess.run([str(REPO / "install.sh"), "arch"], env=env, capture_output=True, text=True)
+            self.assertNotEqual(r1.returncode, 0)
+            self.assertTrue(sentinel.exists())
+            self.assertEqual(sentinel.read_text(), "previous-good-payload\n")
+
+            # Case 2: write failure AFTER payload swap (read-only ~/.config/fastfetch dir) rolls back DATA_DIR
+            (home / ".config/fastfetch/config.jsonc").rmdir()
+            ff_dir = home / ".config/fastfetch"
+            ff_dir.chmod(0o555)
+            try:
+                r2 = subprocess.run([str(REPO / "install.sh"), "arch"], env=env, capture_output=True, text=True)
+                self.assertNotEqual(r2.returncode, 0)
+                self.assertTrue(sentinel.exists(), "Previous payload sentinel was lost on rollback!")
+                self.assertEqual(sentinel.read_text(), "previous-good-payload\n")
+            finally:
+                ff_dir.chmod(0o755)
+
+    def test_legacy_install_without_hash_migrates_shipped_config(self):
+        """Audit F-04: Pre-hash installs with known shipped configs migrate cleanly; custom edits stay preserved."""
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            env = self._env_with_home(home)
+            data_dir = home / ".local/share/fetch-logos"
+            data_dir.mkdir(parents=True)
+            ff_cfg = home / ".config/fastfetch/config.jsonc"
+            ff_cfg.parent.mkdir(parents=True)
+            # Simulate legacy install: current arch config installed, NO config.sha256
+            ff_cfg.write_bytes((REPO / "config/arch.jsonc").read_bytes())
+
+            r1 = subprocess.run([str(REPO / "install.sh"), "ubuntu"], env=env, capture_output=True, text=True)
+            self.assertEqual(r1.returncode, 0, r1.stderr)
+            self.assertTrue((data_dir / "config.sha256").exists(), "Legacy migration failed to write config.sha256")
+            self.assertEqual(ff_cfg.read_bytes(), (REPO / "config/ubuntu.jsonc").read_bytes())
+
+            # Legacy install with local user tweak must still be preserved without --force
+            (data_dir / "config.sha256").unlink()
+            ff_cfg.write_text(ff_cfg.read_text() + "\n// custom legacy tweak\n")
+            r2 = subprocess.run([str(REPO / "install.sh"), "arch"], env=env, capture_output=True, text=True)
+            self.assertEqual(r2.returncode, 0, r2.stderr)
+            self.assertIn("// custom legacy tweak", ff_cfg.read_text())
+
+    def test_update_check_non_interactive_guard_and_yes(self):
+        """Audit F-05 & F-03: update.sh previews with --check, refuses blind non-interactive pull without --yes, rolls back on install failure, and succeeds with --yes."""
+        import shutil
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            home = root / "home"
+            home.mkdir()
+            upstream = root / "upstream.git"
+            clone = root / "clone"
+
+            subprocess.run(["git", "clone", "--bare", str(REPO), str(upstream)], check=True, capture_output=True)
+            # Push working-tree update.sh & install.sh so tests always exercise current code
+            seed = root / "seed"
+            subprocess.run(["git", "clone", str(upstream), str(seed)], check=True, capture_output=True)
+            shutil.copy2(REPO / "update.sh", seed / "update.sh")
+            shutil.copy2(REPO / "install.sh", seed / "install.sh")
+            subprocess.run(["git", "-C", str(seed), "config", "user.email", "t@example.com"], check=True)
+            subprocess.run(["git", "-C", str(seed), "config", "user.name", "Test"], check=True)
+            subprocess.run(["git", "-C", str(seed), "add", "update.sh", "install.sh"], check=True)
+            if subprocess.run(["git", "-C", str(seed), "diff", "--cached", "--quiet"]).returncode != 0:
+                subprocess.run(["git", "-C", str(seed), "commit", "-m", "sync working scripts"], check=True, capture_output=True)
+                subprocess.run(["git", "-C", str(seed), "push", "origin", "HEAD"], check=True, capture_output=True)
+
+            subprocess.run(["git", "clone", str(upstream), str(clone)], check=True, capture_output=True)
+            env = self._env_with_home(home)
+
+            # Push one new commit to upstream via a separate worktree
+            work = root / "work"
+            subprocess.run(["git", "clone", str(upstream), str(work)], check=True, capture_output=True)
+            (work / "README.md").write_text((work / "README.md").read_text() + "\n<!-- test -->\n")
+            subprocess.run(["git", "-C", str(work), "config", "user.email", "t@example.com"], check=True)
+            subprocess.run(["git", "-C", str(work), "config", "user.name", "Test"], check=True)
+            subprocess.run(["git", "-C", str(work), "commit", "-am", "upstream test commit"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(work), "push", "origin", "HEAD"], check=True, capture_output=True)
+
+            # --check previews without merging
+            orig_head = subprocess.check_output(["git", "-C", str(clone), "rev-parse", "HEAD"], text=True).strip()
+            r_chk = subprocess.run([str(clone / "update.sh"), "--check"], env=env, capture_output=True, text=True)
+            self.assertEqual(r_chk.returncode, 0, r_chk.stderr)
+            self.assertIn("upstream test commit", r_chk.stdout)
+            self.assertEqual(subprocess.check_output(["git", "-C", str(clone), "rev-parse", "HEAD"], text=True).strip(), orig_head)
+
+            # Non-interactive without --yes must refuse
+            r_refuse = subprocess.run([str(clone / "update.sh"), "arch"], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+            self.assertNotEqual(r_refuse.returncode, 0)
+            self.assertEqual(subprocess.check_output(["git", "-C", str(clone), "rev-parse", "HEAD"], text=True).strip(), orig_head)
+
+            # Failed install.sh after merge must roll back git HEAD to orig_head
+            (home / ".config/fastfetch/config.jsonc").mkdir(parents=True)
+            r_fail = subprocess.run([str(clone / "update.sh"), "--yes", "arch"], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+            self.assertNotEqual(r_fail.returncode, 0)
+            self.assertEqual(subprocess.check_output(["git", "-C", str(clone), "rev-parse", "HEAD"], text=True).strip(), orig_head)
+            (home / ".config/fastfetch/config.jsonc").rmdir()
+
+            # With --yes succeeds cleanly
+            r_yes = subprocess.run([str(clone / "update.sh"), "--yes", "arch"], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+            self.assertEqual(r_yes.returncode, 0, r_yes.stderr)
+            self.assertNotEqual(subprocess.check_output(["git", "-C", str(clone), "rev-parse", "HEAD"], text=True).strip(), orig_head)
+
+    def test_install_and_uninstall_work_without_awk(self):
+        """Audit F-06: install.sh and uninstall.sh must not require awk in minimal environments."""
+        import shutil
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            home = root / "home"
+            home.mkdir()
+            (home / ".bashrc").write_text("# user bashrc\n")
+            min_bin = root / "minbin"
+            min_bin.mkdir()
+            needed = [
+                "bash", "sh", "python3", "fastfetch", "tr", "grep", "cp", "mv", "rm",
+                "mkdir", "rmdir", "mktemp", "date", "chmod", "cat", "dirname", "sha256sum",
+            ]
+            for tool in needed:
+                found = shutil.which(tool)
+                if found:
+                    (min_bin / tool).symlink_to(found)
+            self.assertFalse((min_bin / "awk").exists())
+            env = dict(os.environ, HOME=str(home), PATH=str(min_bin))
+
+            r1 = subprocess.run([str(min_bin / "bash"), str(REPO / "install.sh"), "nixos"], env=env, capture_output=True, text=True)
+            self.assertEqual(r1.returncode, 0, r1.stderr)
+            self.assertIn("# >>> fetch-logos >>>", (home / ".bashrc").read_text())
+
+            r2 = subprocess.run([str(min_bin / "bash"), str(REPO / "uninstall.sh")], env=env, capture_output=True, text=True)
+            self.assertEqual(r2.returncode, 0, r2.stderr)
+            self.assertNotIn("# >>> fetch-logos >>>", (home / ".bashrc").read_text())
+            self.assertIn("# user bashrc", (home / ".bashrc").read_text())
 
 
 if __name__ == "__main__":
