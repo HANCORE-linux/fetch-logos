@@ -2,6 +2,7 @@
 # Omarchy animated fastfetch logos (Hand, Ghost Grid, Noir Operator, City Giant, Omarchy Pixelmark)
 # Adapts live to ~/.local/state/omarchy/current/theme/colors.toml.
 
+import concurrent.futures
 import fcntl
 import hashlib
 import math
@@ -48,7 +49,6 @@ DISTRO_WORDS = {
     "arch": "ARCH",
     "cachyos": "CACHYOS",
     "nixos": "NIXOS",
-    "ubuntu": "UBUNTU",
 }
 
 DISTRO_MARKS = {
@@ -165,38 +165,6 @@ DISTRO_MARKS = {
         "000000000000000000000000000000",
         "000000000000000000000000000000",
     ],
-    "ubuntu": [
-        "000000000000000000000000000000",
-        "000000000000000000000001110000",
-        "000000000000000000000011111000",
-        "000000000000000000000111111000",
-        "000000000000011111111011111000",
-        "000000000000111111111011110000",
-        "000000000011011111111100000000",
-        "000000000111001111111111110000",
-        "000000001111100000000111111000",
-        "000000011111000000000001111100",
-        "000000011110000000000000111100",
-        "000000111110000000000000111110",
-        "000110111100000000000000011110",
-        "011111011100000000000000011110",
-        "011111011100000000000000000000",
-        "011111011100000000000000000000",
-        "011111011100000000000000011110",
-        "000110111100000000000000011110",
-        "000000111110000000000000111110",
-        "000000011110000000000000111100",
-        "000000011111000000000001111100",
-        "000000001111100000000111111000",
-        "000000000111001111111111110000",
-        "000000000011011111111100000000",
-        "000000000000111111111011110000",
-        "000000000000011111111011111000",
-        "000000000000000000000111111000",
-        "000000000000000000000011111000",
-        "000000000000000000000011110000",
-        "000000000000000000000000000000",
-    ],
 }
 
 PIXEL_FONT = {
@@ -244,10 +212,10 @@ def detect_distro():
         return "omarchy"
     fields = _parse_os_release()
     os_id = fields.get("ID", "")
-    if os_id in ("cachyos", "nixos", "ubuntu", "arch", "omarchy"):
+    if os_id in ("cachyos", "nixos", "arch", "omarchy"):
         return os_id
     id_like = fields.get("ID_LIKE", "").split()
-    for key in ("cachyos", "nixos", "ubuntu", "arch"):
+    for key in ("cachyos", "nixos", "arch"):
         if key in id_like:
             return key
     return "arch"
@@ -743,8 +711,7 @@ def _ensure_hand_frames(img_px, t):
                 shutil.copy2(hand_bg, full_bg)
                 _draw_distro_wordmark(full_bg, (0.130, 0.890, 0.178, 0.368), DISTRO_WORDS[distro], img_px, t, align_bottom=True)
 
-            frames = []
-            for i in range(n_rise):
+            def _render_rise(i):
                 p = i / (n_rise - 1)
                 eased = p * p * (3.0 - 2.0 * p)
                 y_off = round(img_px * (1.0 - eased))
@@ -756,9 +723,9 @@ def _ensure_hand_frames(img_px, t):
                     "-geometry", f"+0+{y_off}", "-compose", "Over", "-composite", "sixel:-",
                 ])
                 (out_dir / f"{i:02d}.six").write_text(six, encoding="ascii")
-                frames.append(six)
+                return six
 
-            for j in range(n_word):
+            def _render_word(j):
                 if j == n_word - 1:
                     six = _to_sixel([MAGICK, str(full_bg), "sixel:-"])
                 else:
@@ -769,7 +736,13 @@ def _ensure_hand_frames(img_px, t):
                         "-compose", "Blend", "-define", f"compose:args={pct}", "-composite", "sixel:-",
                     ])
                 (out_dir / f"{n_rise + j:02d}.six").write_text(six, encoding="ascii")
-                frames.append(six)
+                return six
+
+            workers = min(8, max(2, os.cpu_count() or 4))
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                rise_futs = [pool.submit(_render_rise, i) for i in range(n_rise)]
+                word_futs = [pool.submit(_render_word, j) for j in range(n_word)]
+                frames = [f.result() for f in rise_futs] + [f.result() for f in word_futs]
             return frames
 
     return _build_cached_frames("hand", key, total_frames, build)
@@ -809,9 +782,9 @@ def _ensure_reveal_frames(kind, src_path, erase_box, draw_box, eyes, direction, 
             if eyes:
                 _draw_red_eyes(full_bg, img_px, t, eyes[0], eyes[1], eyes[2])
 
-            frames = []
             mid_x = img_px // 2
-            for i in range(n_reveal):
+
+            def _render_reveal(i):
                 p = i / (n_reveal - 1)
                 eased = p * p * (3.0 - 2.0 * p)
                 fade = min(1.0, p / 0.35) if p < 0.35 else 1.0
@@ -826,19 +799,18 @@ def _ensure_reveal_frames(kind, src_path, erase_box, draw_box, eyes, direction, 
                 else:  # "up"
                     rect = f"rectangle 0,{max(0, round(img_px * (1.0 - eased)))} {img_px},{img_px}"
                     blur = "0x8"
-                subprocess.run([
-                    MAGICK, "-size", f"{img_px}x{img_px}", "xc:black",
-                    "-fill", f"gray({round(fade * 100)}%)", "-draw", rect,
-                    "-blur", blur, str(mask),
-                ], check=True)
                 six = _to_sixel([
                     MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}",
-                    str(body_bg), str(mask), "-compose", "Over", "-composite", "sixel:-",
+                    str(body_bg),
+                    "(", "-size", f"{img_px}x{img_px}", "xc:black",
+                    "-fill", f"gray({round(fade * 100)}%)", "-draw", rect,
+                    "-blur", blur, ")",
+                    "-compose", "Over", "-composite", "sixel:-",
                 ])
                 (out_dir / f"{i:02d}.six").write_text(six, encoding="ascii")
-                frames.append(six)
+                return six
 
-            for j in range(n_word):
+            def _render_word(j):
                 if j == n_word - 1:
                     six = _to_sixel([MAGICK, str(full_bg), "sixel:-"])
                 else:
@@ -849,7 +821,13 @@ def _ensure_reveal_frames(kind, src_path, erase_box, draw_box, eyes, direction, 
                         "-compose", "Blend", "-define", f"compose:args={pct}", "-composite", "sixel:-",
                     ])
                 (out_dir / f"{n_reveal + j:02d}.six").write_text(six, encoding="ascii")
-                frames.append(six)
+                return six
+
+            workers = min(8, max(2, os.cpu_count() or 4))
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                rev_futs = [pool.submit(_render_reveal, i) for i in range(n_reveal)]
+                word_futs = [pool.submit(_render_word, j) for j in range(n_word)]
+                frames = [f.result() for f in rev_futs] + [f.result() for f in word_futs]
             return frames
 
     return _build_cached_frames(kind, key, total_frames, build)
@@ -894,25 +872,42 @@ class _FastfetchError(Exception):
         self.code = code
 
 
-def _run_fastfetch(extra_args=()):
+def _start_fastfetch(extra_args=()):
     try:
-        proc = subprocess.run(["fastfetch", "--pipe", "false", *extra_args], capture_output=True, text=True)
+        return subprocess.Popen(
+            ["fastfetch", "--pipe", "false", *extra_args],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
     except FileNotFoundError:
         sys.stderr.write("fetch-logos: fastfetch not found in PATH\n")
+        return None
+
+
+def _finish_fastfetch(proc):
+    if proc is None:
         return None, 127
-    if proc.stderr:
-        sys.stderr.write(proc.stderr)
+    stdout, stderr = proc.communicate()
+    if stderr:
+        sys.stderr.write(stderr)
         sys.stderr.flush()
     if proc.returncode != 0:
-        if proc.stdout:
-            sys.stdout.write(proc.stdout)
+        if stdout:
+            sys.stdout.write(stdout)
             sys.stdout.flush()
         return None, proc.returncode
-    lines = proc.stdout.replace("\x1b[?7l", "").replace("\x1b[?7h", "").splitlines()
+    lines = stdout.replace("\x1b[?7l", "").replace("\x1b[?7h", "").splitlines()
     return lines, 0
 
 
+def _run_fastfetch(extra_args=()):
+    return _finish_fastfetch(_start_fastfetch(extra_args))
+
+
 def _sixel_decrypt(kind):
+    # Launch fastfetch concurrently so system probing overlaps with cache load/build
+    ff_proc = _start_fastfetch(["--logo", "none"])
     t = theme()
     cw, ch = cell_size()
     img_px = max(120, int(round((15.3 if kind != "hand" else 15.0) * ch)))
@@ -921,26 +916,32 @@ def _sixel_decrypt(kind):
     text_col = left_pad + logo_cols + right_pad + 1
     shift = text_col - 1
 
-    if kind == "ghost":
-        frames = _ensure_reveal_frames("ghost", GHOST_SRC, (0.215, 0.785, 0.718, 0.852), (0.220, 0.780, 0.718, 0.852), ((0.375, 0.625), 0.3925, 0.008), "center", img_px, t)
-    elif kind == "noir":
-        frames = _ensure_reveal_frames("noir", NOIR_SRC, (0.155, 0.845, 0.600, 0.738), (0.160, 0.840, 0.596, 0.744), ((0.44, 0.56), 0.255, 0.007), "down", img_px, t)
-    elif kind == "giant":
-        frames = _ensure_reveal_frames("giant", GIANT_SRC, (0.220, 0.765, 0.758, 0.878), (0.220, 0.765, 0.752, 0.884), ((0.605, 0.655), 0.170, 0.006), "up", img_px, t)
-    elif kind == "reaper":
-        frames = _ensure_reveal_frames("reaper", REAPER_SRC, (0.215, 0.780, 0.728, 0.855), (0.220, 0.775, 0.730, 0.854), ((0.448, 0.548), 0.292, 0.009), "down", img_px, t)
-    elif kind == "samurai":
-        frames = _ensure_reveal_frames("samurai", SAMURAI_SRC, (0.205, 0.795, 0.740, 0.892), (0.215, 0.785, 0.742, 0.890), ((0.418, 0.582), 0.432, 0.009), "center", img_px, t)
-    elif kind == "wolf":
-        frames = _ensure_reveal_frames("wolf", WOLF_SRC, (0.215, 0.785, 0.760, 0.905), (0.220, 0.780, 0.765, 0.900), ((0.400, 0.600), 0.345, 0.010), "center", img_px, t)
-    elif kind == "dragon":
-        frames = _ensure_reveal_frames("dragon", DRAGON_SRC, (0.225, 0.775, 0.770, 0.912), (0.228, 0.772, 0.775, 0.905), ((0.392, 0.608), 0.338, 0.010), "up", img_px, t)
-    elif kind == "crt":
-        frames = _ensure_reveal_frames("crt", CRT_SRC, (0.215, 0.785, 0.755, 0.895), (0.225, 0.775, 0.762, 0.888), ((0.425, 0.575), 0.348, 0.012), "center", img_px, t)
-    else:
-        frames = _ensure_hand_frames(img_px, t)
+    try:
+        if kind == "ghost":
+            frames = _ensure_reveal_frames("ghost", GHOST_SRC, (0.215, 0.785, 0.718, 0.852), (0.220, 0.780, 0.718, 0.852), ((0.375, 0.625), 0.3925, 0.008), "center", img_px, t)
+        elif kind == "noir":
+            frames = _ensure_reveal_frames("noir", NOIR_SRC, (0.155, 0.845, 0.600, 0.738), (0.160, 0.840, 0.596, 0.744), ((0.44, 0.56), 0.255, 0.007), "down", img_px, t)
+        elif kind == "giant":
+            frames = _ensure_reveal_frames("giant", GIANT_SRC, (0.220, 0.765, 0.758, 0.878), (0.220, 0.765, 0.752, 0.884), ((0.605, 0.655), 0.170, 0.006), "up", img_px, t)
+        elif kind == "reaper":
+            frames = _ensure_reveal_frames("reaper", REAPER_SRC, (0.215, 0.780, 0.728, 0.855), (0.220, 0.775, 0.730, 0.854), ((0.448, 0.548), 0.292, 0.009), "down", img_px, t)
+        elif kind == "samurai":
+            frames = _ensure_reveal_frames("samurai", SAMURAI_SRC, (0.205, 0.795, 0.740, 0.892), (0.215, 0.785, 0.742, 0.890), ((0.418, 0.582), 0.432, 0.009), "center", img_px, t)
+        elif kind == "wolf":
+            frames = _ensure_reveal_frames("wolf", WOLF_SRC, (0.215, 0.785, 0.760, 0.905), (0.220, 0.780, 0.765, 0.900), ((0.400, 0.600), 0.345, 0.010), "center", img_px, t)
+        elif kind == "dragon":
+            frames = _ensure_reveal_frames("dragon", DRAGON_SRC, (0.225, 0.775, 0.770, 0.912), (0.228, 0.772, 0.775, 0.905), ((0.392, 0.608), 0.338, 0.010), "up", img_px, t)
+        elif kind == "crt":
+            frames = _ensure_reveal_frames("crt", CRT_SRC, (0.215, 0.785, 0.755, 0.895), (0.225, 0.775, 0.762, 0.888), ((0.425, 0.575), 0.348, 0.012), "center", img_px, t)
+        else:
+            frames = _ensure_hand_frames(img_px, t)
+    except Exception:
+        if ff_proc is not None:
+            ff_proc.kill()
+            ff_proc.wait()
+        raise
 
-    raw_lines, rc = _run_fastfetch(["--logo", "none"])
+    raw_lines, rc = _finish_fastfetch(ff_proc)
     if rc != 0:
         raise _FastfetchError(rc)
     if not raw_lines:
@@ -1037,17 +1038,39 @@ def _magick_supports_sixel():
     if not MAGICK:
         _MAGICK_SIXEL_CACHE = False
         return False
+    sig = None
+    cache_file = CACHE_ROOT / ".magick-sixel"
+    try:
+        st = Path(MAGICK).resolve().stat()
+        sig = f"{MAGICK}|{st.st_mtime_ns}|{st.st_size}"
+        if cache_file.exists():
+            saved = cache_file.read_text(encoding="ascii").strip()
+            if saved == f"{sig}|1":
+                _MAGICK_SIXEL_CACHE = True
+                return True
+            if saved == f"{sig}|0":
+                _MAGICK_SIXEL_CACHE = False
+                return False
+    except OSError:
+        pass
+    ok = False
     try:
         out = subprocess.check_output([MAGICK, "-list", "format"], stderr=subprocess.DEVNULL, text=True)
         for line in out.splitlines():
             parts = line.split()
             if len(parts) >= 3 and parts[0].rstrip("*").upper() == "SIXEL" and "w" in parts[2].lower():
-                _MAGICK_SIXEL_CACHE = True
-                return True
+                ok = True
+                break
     except Exception:
         pass
-    _MAGICK_SIXEL_CACHE = False
-    return False
+    _MAGICK_SIXEL_CACHE = ok
+    if sig is not None:
+        try:
+            CACHE_ROOT.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(f"{sig}|{1 if ok else 0}\n", encoding="ascii")
+        except OSError:
+            pass
+    return ok
 
 
 def _parse_da1_sixel(buf):
@@ -1058,7 +1081,7 @@ def _parse_da1_sixel(buf):
     return "4" in attrs
 
 
-def _query_terminal_sixel(timeout=0.08):
+def _query_terminal_sixel(timeout=0.05):
     if not sys.stdout.isatty():
         return None
     try:

@@ -2,7 +2,7 @@
 
 <h3>Fastfetch logos by <a href="https://github.com/HANCORE-linux" title="HANCORE-linux"><img src="assets/hancore-mark.svg" alt="HANCORE" height="19" align="top"></a></h3>
 
-Opinionated for **Omarchy · Arch Linux · CachyOS · NixOS · Ubuntu**
+Opinionated for **Omarchy · Arch Linux · CachyOS · NixOS**
 
 <br>
 
@@ -26,14 +26,6 @@ Opinionated for **Omarchy · Arch Linux · CachyOS · NixOS · Ubuntu**
 ```bash
 # Arch Linux / CachyOS
 sudo pacman -S fastfetch python imagemagick
-
-# Ubuntu 26.04+
-sudo apt install fastfetch python3 imagemagick
-
-# Ubuntu 22.04 / 24.04 LTS
-# fastfetch is not in the default Ubuntu apt repositories prior to 26.04.
-# Download and verify the official .deb from https://github.com/fastfetch-cli/fastfetch/releases first, then:
-sudo apt install python3 imagemagick
 
 # NixOS (add to environment.systemPackages or install into profile)
 nix profile install nixpkgs#fastfetch nixpkgs#python3 nixpkgs#imagemagick
@@ -68,7 +60,7 @@ fastfetch default   # Stock fastfetch default (without uninstalling)
 ```
 
 Environment overrides:
-- `PIXELMARK_DISTRO=omarchy|arch|cachyos|nixos|ubuntu` — override detected distro
+- `PIXELMARK_DISTRO=omarchy|arch|cachyos|nixos` — override detected distro
 - `PIXELMARK_SIXEL=0|1` — force-disable or force-enable Sixel rendering (e.g. inside `tmux`)
 - `PIXELMARK_CELL=WxH` — override terminal cell pixel size (e.g. `8x16`) when the TTY does not report pixel dimensions
 

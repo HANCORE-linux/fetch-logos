@@ -14,7 +14,7 @@ TARGET_TAG=""
 INSTALL_ARGS=()
 
 usage() {
-  echo "Usage: $0 [--check] [--yes|-y] [--verify-signatures] [--tag <tag>] [--force] [omarchy|arch|cachyos|nixos|ubuntu]" >&2
+  echo "Usage: $0 [--check] [--yes|-y] [--verify-signatures] [--tag <tag>] [--force] [omarchy|arch|cachyos|nixos]" >&2
 }
 
 while [[ $# -gt 0 ]]; do
@@ -111,7 +111,7 @@ fi
 HAS_DISTRO=0
 for arg in "${INSTALL_ARGS[@]}"; do
   case "$arg" in
-    omarchy|arch|cachyos|nixos|ubuntu) HAS_DISTRO=1 ;;
+    omarchy|arch|cachyos|nixos) HAS_DISTRO=1 ;;
   esac
 done
 if [[ "$HAS_DISTRO" -eq 0 && -f "$DATA_DIR/distro" ]]; then

@@ -160,8 +160,8 @@ class TestPixelmarkUnit(unittest.TestCase):
             self.assertEqual(r.returncode, 7)
             self.assertIn("boom: bad config", r.stderr)
 
-    def test_all_five_distro_logos_output_15_lines(self):
-        for d in ("omarchy", "arch", "cachyos", "nixos", "ubuntu"):
+    def test_all_four_distro_logos_output_15_lines(self):
+        for d in ("omarchy", "arch", "cachyos", "nixos"):
             env = dict(os.environ, PIXELMARK_DISTRO=d)
             r = subprocess.run([sys.executable, str(PM_PATH), "logo"], env=env, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
@@ -215,7 +215,7 @@ class TestInstallUninstallLifecycle(unittest.TestCase):
             fish_fn.write_text(original)
             env = self._env_with_home(home)
 
-            r1 = subprocess.run([str(REPO / "install.sh"), "ubuntu"], env=env, capture_output=True, text=True)
+            r1 = subprocess.run([str(REPO / "install.sh"), "cachyos"], env=env, capture_output=True, text=True)
             self.assertEqual(r1.returncode, 0, r1.stderr)
             self.assertIn("fetch-logos", fish_fn.read_text())
 
@@ -397,10 +397,10 @@ class TestInstallUninstallLifecycle(unittest.TestCase):
             # Simulate legacy install: current arch config installed, NO config.sha256
             ff_cfg.write_bytes((REPO / "config/arch.jsonc").read_bytes())
 
-            r1 = subprocess.run([str(REPO / "install.sh"), "ubuntu"], env=env, capture_output=True, text=True)
+            r1 = subprocess.run([str(REPO / "install.sh"), "cachyos"], env=env, capture_output=True, text=True)
             self.assertEqual(r1.returncode, 0, r1.stderr)
             self.assertTrue((data_dir / "config.sha256").exists(), "Legacy migration failed to write config.sha256")
-            self.assertEqual(ff_cfg.read_bytes(), (REPO / "config/ubuntu.jsonc").read_bytes())
+            self.assertEqual(ff_cfg.read_bytes(), (REPO / "config/cachyos.jsonc").read_bytes())
 
             # Legacy install with local user tweak must still be preserved without --force
             (data_dir / "config.sha256").unlink()

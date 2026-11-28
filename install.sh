@@ -17,14 +17,14 @@ FORCE=0
 EXPLICIT_DISTRO=""
 
 usage() {
-  echo "Usage: $0 [--force] [omarchy|arch|cachyos|nixos|ubuntu]" >&2
+  echo "Usage: $0 [--force] [omarchy|arch|cachyos|nixos]" >&2
 }
 
 for arg in "$@"; do
   case "$arg" in
     --force) FORCE=1 ;;
     -h|--help) usage; exit 0 ;;
-    omarchy|arch|cachyos|nixos|ubuntu)
+    omarchy|arch|cachyos|nixos)
       if [[ -n "$EXPLICIT_DISTRO" ]]; then
         echo "Error: multiple distros specified." >&2
         usage
@@ -48,10 +48,8 @@ done
 if [[ ${#missing[@]} -gt 0 ]]; then
   echo "Error: missing required dependencies: ${missing[*]}" >&2
   echo "Install them first:" >&2
-  echo "  Arch/CachyOS:  sudo pacman -S fastfetch python" >&2
-  echo "  Ubuntu 26.04+: sudo apt install fastfetch python3" >&2
-  echo "  Ubuntu 22.04/24.04: install fastfetch .deb from https://github.com/fastfetch-cli/fastfetch/releases" >&2
-  echo "  NixOS:         nix profile install nixpkgs#fastfetch nixpkgs#python3" >&2
+  echo "  Arch/CachyOS: sudo pacman -S fastfetch python" >&2
+  echo "  NixOS:        nix profile install nixpkgs#fastfetch nixpkgs#python3" >&2
   exit 1
 fi
 
@@ -106,11 +104,11 @@ parse_os_release_distro() {
   done < "$f"
 
   case "$os_id" in
-    omarchy|cachyos|nixos|ubuntu|arch) echo "$os_id"; return 0 ;;
+    omarchy|cachyos|nixos|arch) echo "$os_id"; return 0 ;;
   esac
   for tok in $id_like; do
     case "$tok" in
-      cachyos|nixos|ubuntu|arch) echo "$tok"; return 0 ;;
+      cachyos|nixos|arch) echo "$tok"; return 0 ;;
     esac
   done
   return 1
@@ -125,7 +123,7 @@ detect_distro() {
     local saved
     saved="$(tr '[:upper:]' '[:lower:]' < "$DATA_DIR/distro" | tr -d '[:space:]')"
     case "$saved" in
-      omarchy|arch|cachyos|nixos|ubuntu) echo "$saved"; return ;;
+      omarchy|arch|cachyos|nixos) echo "$saved"; return ;;
     esac
   fi
   if command -v omarchy-version >/dev/null 2>&1; then
@@ -337,6 +335,6 @@ rm -rf "$CACHE_DIR"
 
 echo "Installed fetch-logos ($DISTRO)."
 if ! command -v magick >/dev/null 2>&1 && ! command -v convert >/dev/null 2>&1; then
-  echo "Note: install imagemagick for Sixel logos (Arch/CachyOS: sudo pacman -S imagemagick | Ubuntu: sudo apt install imagemagick | NixOS: pkgs.imagemagick)."
+  echo "Note: install imagemagick for Sixel logos (Arch/CachyOS: sudo pacman -S imagemagick | NixOS: pkgs.imagemagick)."
 fi
 echo "Run 'fastfetch' (or 'fastfetch -list' / 'fastfetch hand|ghost|noir|giant|reaper|samurai|wolf|dragon|crt|omarchy|default|toggle')."
