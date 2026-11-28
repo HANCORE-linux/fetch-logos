@@ -917,9 +917,9 @@ def _sixel_decrypt(kind):
     elif kind == "wolf":
         frames = _ensure_reveal_frames("wolf", WOLF_SRC, (0.215, 0.785, 0.760, 0.905), (0.220, 0.780, 0.765, 0.900), ((0.400, 0.600), 0.345, 0.010), "center", img_px, t)
     elif kind == "dragon":
-        frames = _ensure_reveal_frames("dragon", DRAGON_SRC, (0.210, 0.790, 0.770, 0.907), (0.218, 0.782, 0.770, 0.905), ((0.392, 0.608), 0.338, 0.010), "up", img_px, t)
+        frames = _ensure_reveal_frames("dragon", DRAGON_SRC, (0.225, 0.775, 0.770, 0.912), (0.228, 0.772, 0.775, 0.905), ((0.392, 0.608), 0.338, 0.010), "up", img_px, t)
     elif kind == "crt":
-        frames = _ensure_reveal_frames("crt", CRT_SRC, (0.210, 0.790, 0.755, 0.892), (0.218, 0.782, 0.755, 0.890), ((0.425, 0.575), 0.348, 0.012), "center", img_px, t)
+        frames = _ensure_reveal_frames("crt", CRT_SRC, (0.215, 0.785, 0.755, 0.895), (0.225, 0.775, 0.762, 0.888), ((0.425, 0.575), 0.348, 0.012), "center", img_px, t)
     else:
         frames = _ensure_hand_frames(img_px, t)
 
