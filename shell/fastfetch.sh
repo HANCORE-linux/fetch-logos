@@ -3,6 +3,10 @@ fastfetch() {
   if [[ -t 1 && -x "$pm" ]]; then
     if [[ $# -eq 1 ]]; then
       case "$1" in
+        -list|--list|list)
+          "$pm" pick
+          return $?
+          ;;
         toggle)
           "$pm" toggle || return $?
           "$pm" decrypt

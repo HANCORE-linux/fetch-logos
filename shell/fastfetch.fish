@@ -3,6 +3,9 @@ function fastfetch --wraps=fastfetch
     if isatty stdout; and test -x "$pm"
         if test (count $argv) -eq 1
             switch $argv[1]
+                case -list --list list
+                    "$pm" pick
+                    return $status
                 case toggle
                     "$pm" toggle; or return $status
                     "$pm" decrypt

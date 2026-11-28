@@ -256,6 +256,19 @@ CSI = re.compile(r"\x1b\[([0-9;?]*)([A-Za-z])")
 G_JUMP = re.compile(r"\x1b\[(\d*)G")
 GLYPHS = "0123456789abcdef░▒▓/_-:"
 MODES = ["hand", "ghost", "noir", "giant", "reaper", "samurai", "wolf", "dragon", "crt", "mark"]
+PICK_ITEMS = [
+    ("hand", "Hand of Code"),
+    ("ghost", "Ghost Grid"),
+    ("noir", "Noir Operator"),
+    ("giant", "City Giant"),
+    ("reaper", "Cyber Reaper"),
+    ("samurai", "Cyber Samurai"),
+    ("wolf", "Cyber Wolf"),
+    ("dragon", "BBS Dragon"),
+    ("crt", "Retro CRT"),
+    ("mark", "Distro pixel mark"),
+    ("default", "Stock fastfetch default"),
+]
 
 
 def rgb(hex_color):
@@ -902,7 +915,7 @@ def _sixel_decrypt(kind):
     elif kind == "samurai":
         frames = _ensure_reveal_frames("samurai", SAMURAI_SRC, (0.205, 0.795, 0.740, 0.892), (0.215, 0.785, 0.742, 0.890), ((0.418, 0.582), 0.432, 0.009), "center", img_px, t)
     elif kind == "wolf":
-        frames = _ensure_reveal_frames("wolf", WOLF_SRC, (0.215, 0.780, 0.768, 0.895), (0.220, 0.775, 0.770, 0.893), ((0.400, 0.600), 0.345, 0.010), "center", img_px, t)
+        frames = _ensure_reveal_frames("wolf", WOLF_SRC, (0.215, 0.785, 0.760, 0.905), (0.220, 0.780, 0.765, 0.900), ((0.400, 0.600), 0.345, 0.010), "center", img_px, t)
     elif kind == "dragon":
         frames = _ensure_reveal_frames("dragon", DRAGON_SRC, (0.210, 0.790, 0.770, 0.907), (0.218, 0.782, 0.770, 0.905), ((0.392, 0.608), 0.338, 0.010), "up", img_px, t)
     elif kind == "crt":
@@ -1186,10 +1199,128 @@ def decrypt():
     return 0
 
 
+def _read_key(fd):
+    b = os.read(fd, 1)
+    if not b:
+        return "quit"
+    if b in (b"\r", b"\n", b" "):
+        return "enter"
+    if b in (b"q", b"Q", b"\x03"):
+        return "quit"
+    if b in (b"k", b"K"):
+        return "up"
+    if b in (b"j", b"J"):
+        return "down"
+    if b == b"g":
+        return "top"
+    if b == b"G":
+        return "bottom"
+    if b == b"\x1b":
+        r, _, _ = select.select([fd], [], [], 0.03)
+        if not r:
+            return "quit"
+        b2 = os.read(fd, 1)
+        if b2 in (b"[", b"O"):
+            r2, _, _ = select.select([fd], [], [], 0.03)
+            if r2:
+                b3 = os.read(fd, 1)
+                if b3 == b"A":
+                    return "up"
+                if b3 == b"B":
+                    return "down"
+                if b3 == b"H":
+                    return "top"
+                if b3 == b"F":
+                    return "bottom"
+        return ""
+    return ""
+
+
+def pick():
+    cur = get_logo_mode()
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        for mode, desc in PICK_ITEMS:
+            mark = "*" if mode == cur else " "
+            label = "omarchy" if mode == "mark" else mode
+            sys.stdout.write(f" {mark} {label:<10s} {desc}\n")
+        return 0
+
+    t = theme()
+    try:
+        acc_sgr = fg(rgb(t.get("accent") or t.get("blue") or t.get("foreground", "#ffffff")))
+        fg_sgr = fg(rgb(t.get("bright_foreground") or t.get("foreground", "#cacccc")))
+        dim_sgr = fg(rgb(t.get("muted") or "#565d60"))
+    except ValueError:
+        acc_sgr, fg_sgr, dim_sgr = "\x1b[36m", "\x1b[37m", "\x1b[90m"
+
+    idx = next((i for i, (m, _) in enumerate(PICK_ITEMS) if m == cur), 0)
+    total_lines = len(PICK_ITEMS) + 2
+
+    def render():
+        lines = [
+            f"  {fg_sgr}fetch-logos\x1b[0m  {dim_sgr}(↑/↓ · j/k · Enter · Esc)\x1b[0m",
+            "",
+        ]
+        for i, (mode, desc) in enumerate(PICK_ITEMS):
+            label = "omarchy" if mode == "mark" else mode
+            active = f"  {acc_sgr}●\x1b[0m" if mode == cur else ""
+            if i == idx:
+                lines.append(f"  {acc_sgr}❯ [{label:<8s}]\x1b[0m {fg_sgr}{desc}\x1b[0m{active}")
+            else:
+                lines.append(f"    {dim_sgr}[{label:<8s}]\x1b[0m {dim_sgr}{desc}\x1b[0m{active}")
+        sys.stdout.write("\x1b8" + "\n".join(ln + "\x1b[K" for ln in lines))
+        sys.stdout.flush()
+
+    fd = sys.stdin.fileno()
+    old = termios.tcgetattr(fd)
+    chosen = None
+    try:
+        new = termios.tcgetattr(fd)
+        new[3] &= ~(termios.ICANON | termios.ECHO)
+        new[6][termios.VMIN] = 1
+        new[6][termios.VTIME] = 0
+        termios.tcsetattr(fd, termios.TCSANOW, new)
+        sys.stdout.write("\x1b[?25l" + "\n" * total_lines + f"\x1b[{total_lines}A\r\x1b7")
+        sys.stdout.flush()
+        render()
+        while True:
+            key = _read_key(fd)
+            if key == "up":
+                idx = (idx - 1) % len(PICK_ITEMS)
+                render()
+            elif key == "down":
+                idx = (idx + 1) % len(PICK_ITEMS)
+                render()
+            elif key == "top":
+                idx = 0
+                render()
+            elif key == "bottom":
+                idx = len(PICK_ITEMS) - 1
+                render()
+            elif key == "enter":
+                chosen = PICK_ITEMS[idx][0]
+                break
+            elif key == "quit":
+                break
+    except KeyboardInterrupt:
+        pass
+    finally:
+        termios.tcsetattr(fd, termios.TCSANOW, old)
+        sys.stdout.write("\x1b8\x1b[J\x1b[?25h")
+        sys.stdout.flush()
+
+    if chosen is not None:
+        set_logo_mode(chosen)
+        return decrypt()
+    return 0
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "logo"
     if cmd == "decrypt":
         sys.exit(decrypt())
+    elif cmd in ("pick", "list"):
+        sys.exit(pick())
     elif cmd == "toggle":
         cur = get_logo_mode()
         next_mode = MODES[(MODES.index(cur) + 1) % len(MODES)] if cur in MODES else MODES[0]

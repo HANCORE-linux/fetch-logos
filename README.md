@@ -46,6 +46,7 @@ Installs into user-space (`~/.local/share/fetch-logos`, `~/.cache/fetch-logos`, 
 
 ```bash
 fastfetch           # run active logo
+fastfetch -list     # interactive keyboard picker (↑/↓, Enter)
 fastfetch toggle    # cycle: hand -> ghost -> noir -> giant -> reaper -> samurai -> wolf -> dragon -> crt -> mark
 fastfetch hand      # Hand of Code
 fastfetch ghost     # Ghost Grid

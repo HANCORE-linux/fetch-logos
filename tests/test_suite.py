@@ -163,6 +163,15 @@ class TestPixelmarkUnit(unittest.TestCase):
             self.assertEqual(r3.returncode, 0, r3.stderr)
             self.assertEqual((Path(td) / ".config/fastfetch/logo-mode").read_text().strip(), "hand")
 
+    def test_pick_non_interactive_lists_all_modes(self):
+        """'pixelmark pick' works cleanly non-interactively and lists wolf, dragon, crt, default."""
+        with tempfile.TemporaryDirectory() as td:
+            env = dict(os.environ, HOME=td)
+            r = subprocess.run([sys.executable, str(PM_PATH), "pick"], env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            for name in ("hand", "reaper", "samurai", "wolf", "dragon", "crt", "omarchy", "default"):
+                self.assertIn(name, r.stdout)
+
 
 class TestInstallUninstallLifecycle(unittest.TestCase):
     def _env_with_home(self, home):
