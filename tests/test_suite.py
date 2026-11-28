@@ -68,6 +68,40 @@ class TestPixelmarkUnit(unittest.TestCase):
             os.environ.clear()
             os.environ.update(saved)
 
+    def test_kitty_graphics_detection_and_overrides(self):
+        """kitty is drawn via the kitty graphics protocol; tmux and other terminals are not; PIXELMARK_KITTY=0/1 must work."""
+        cases = [
+            ({"TERM": "xterm-kitty"}, True),
+            ({"KITTY_WINDOW_ID": "1", "TERM": "xterm-256color"}, True),
+            ({"TERM": "xterm-kitty", "TMUX": "/tmp/tmux-1000/default,123,0"}, False),
+            ({"TERM": "xterm-kitty", "PIXELMARK_KITTY": "0"}, False),
+            ({"TERM": "xterm-ghostty", "PIXELMARK_KITTY": "1"}, True),
+            ({"TERM": "foot"}, False),
+            ({"TERM": "xterm-256color"}, False),
+        ]
+        saved = dict(os.environ)
+        try:
+            for env, expected in cases:
+                os.environ.clear()
+                os.environ.update(env)
+                self.assertEqual(self.pm._supports_kitty_graphics(), expected, f"Failed for env={env}")
+        finally:
+            os.environ.clear()
+            os.environ.update(saved)
+
+    def test_kitty_image_escape_is_chunked(self):
+        """PNG payload is base64-chunked into <=4096-byte APC sequences; only the last has m=0."""
+        import base64, re
+        png = bytes(range(256)) * 40
+        out = self.pm._kitty_image(png)
+        parts = re.findall(r"\x1b_G([^;]*);([^\x1b]*)\x1b\\", out)
+        self.assertGreater(len(parts), 1)
+        self.assertTrue(parts[0][0].startswith("a=T,f=100,q=2,C=1,"))
+        self.assertTrue(all(c.endswith("m=1") for c, _ in parts[:-1]))
+        self.assertEqual(parts[-1][0], "m=0")
+        self.assertTrue(all(len(d) <= 4096 for _, d in parts))
+        self.assertEqual(base64.b64decode("".join(d for _, d in parts)), png)
+
     def test_da1_sixel_probe_parsing(self):
         """DA1 Primary Device Attributes probe detects Sixel (attr 4) even when foot sets TERM=xterm-256color."""
         self.assertIs(self.pm._parse_da1_sixel(b"\x1b[?62;4;22;28c"), True)   # foot
@@ -195,7 +229,7 @@ class TestPixelmarkUnit(unittest.TestCase):
             env = dict(os.environ, HOME=td)
             r = subprocess.run([sys.executable, str(PM_PATH), "pick"], env=env, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
-            for name in ("hand", "reaper", "samurai", "wolf", "dragon", "crt", "ufo", "omarchy", "default"):
+            for name in ("hand", "reaper", "samurai", "wolf", "dragon", "crt", "ufo", "marine", "omarchy", "default"):
                 self.assertIn(name, r.stdout)
 
 

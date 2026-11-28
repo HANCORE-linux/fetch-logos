@@ -2,6 +2,7 @@
 # Omarchy animated fastfetch logos (Hand, Ghost Grid, Noir Operator, City Giant, Omarchy Pixelmark)
 # Adapts live to ~/.local/state/omarchy/current/theme/colors.toml.
 
+import base64
 import concurrent.futures
 import fcntl
 import hashlib
@@ -43,6 +44,7 @@ WOLF_SRC = ASSETS_DIR / "cyber-wolf.png"
 DRAGON_SRC = ASSETS_DIR / "cyber-dragon.png"
 CRT_SRC = ASSETS_DIR / "cyber-crt.png"
 UFO_SRC = ASSETS_DIR / "cyber-ufo.png"
+MARINE_SRC = ASSETS_DIR / "space-marine.png"
 MARKS_DIR = ASSETS_DIR / "marks"
 
 DISTRO_WORDS = {
@@ -225,7 +227,7 @@ RIGHT = " ▕🮇🮈▐🮉🮊🮋█"
 CSI = re.compile(r"\x1b\[([0-9;?]*)([A-Za-z])")
 G_JUMP = re.compile(r"\x1b\[(\d*)G")
 GLYPHS = "0123456789abcdef░▒▓/_-:"
-MODES = ["hand", "ghost", "noir", "giant", "reaper", "samurai", "wolf", "dragon", "crt", "ufo", "mark"]
+MODES = ["hand", "ghost", "noir", "giant", "reaper", "samurai", "wolf", "dragon", "crt", "ufo", "marine", "mark"]
 PICK_ITEMS = [
     ("hand", "Hand of Code"),
     ("ghost", "Ghost Grid"),
@@ -237,6 +239,7 @@ PICK_ITEMS = [
     ("dragon", "BBS Dragon"),
     ("crt", "Retro CRT"),
     ("ufo", "Alien UFO"),
+    ("marine", "Space Marine"),
     ("mark", "Distro pixel mark"),
     ("default", "Stock fastfetch default"),
 ]
@@ -424,6 +427,8 @@ def set_logo_mode(mode):
         m = "crt"
     elif mode in ("ufo", "alien", "saucer"):
         m = "ufo"
+    elif mode in ("marine", "spacemarine", "astartes"):
+        m = "marine"
     else:
         m = "hand"
     MODE_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -431,8 +436,25 @@ def set_logo_mode(mode):
     return m
 
 
+GRAPHICS = "sixel"  # set by decrypt(): "sixel" or "kitty"
+
+
 def _to_sixel(cmd):
+    """Render a magick command (ending in "sixel:-") as a terminal image escape for the active protocol."""
+    if GRAPHICS == "kitty":
+        return _kitty_image(subprocess.check_output([*cmd[:-1], "png:-"]))
     return subprocess.check_output(cmd).decode("ascii", errors="ignore")
+
+
+def _kitty_image(png):
+    # Kitty graphics protocol: transmit+display PNG, quiet (q=2), keep cursor in place (C=1), 4096-byte chunks
+    data = base64.b64encode(png).decode("ascii")
+    chunks = [data[i:i + 4096] for i in range(0, len(data), 4096)] or [""]
+    out = []
+    for i, chunk in enumerate(chunks):
+        head = "a=T,f=100,q=2,C=1," if i == 0 else ""
+        out.append(f"\x1b_G{head}m={int(i < len(chunks) - 1)};{chunk}\x1b\\")
+    return "".join(out)
 
 
 def _theme_gradient_stops(t):
@@ -550,6 +572,22 @@ def _stamp_giant_chest(src_path, dst_path, distro):
         ], check=True)
 
 
+def _tint_lenses(img_path, img_px, t, boxes):
+    """Recolor only the bright pixels inside each (x0, x1, y0, y1) box, so angled lenses keep their shape."""
+    er, eg, eb = _theme_eye_rgb(t)
+    draws = []
+    for x0, x1, y0, y1 in boxes:
+        draws += ["-draw", f"rectangle {round(img_px * x0)},{round(img_px * y0)} {round(img_px * x1)},{round(img_px * y1)}"]
+    subprocess.run([
+        MAGICK, str(img_path), "-alpha", "off",
+        "(", "+clone", "-fill", f"rgb({er},{eg},{eb})", "-colorize", "100", ")",
+        "(", "-clone", "0", "-colorspace", "gray", "-threshold", "60%",
+        "(", "-size", f"{img_px}x{img_px}", "xc:black", "-fill", "white", *draws, ")",
+        "-compose", "multiply", "-composite", "-alpha", "off", ")",
+        "-compose", "over", "-composite", str(img_path),
+    ], check=True)
+
+
 def _draw_distro_wordmark(img_path, box, word, img_px, t, align_bottom=False):
     bg_hex = t.get("background", "#101315")
     fg_c = rgb(t.get("bright_foreground") or t.get("foreground", "#cacccc"))
@@ -613,7 +651,7 @@ CACHE_THEME_KEYS = (
 
 
 def _cache_key(kind, distro, img_px, t, asset_paths):
-    parts = [kind, distro, str(img_px), theme_gen(), str(MAGICK or ""), "v6"]
+    parts = [kind, distro, str(img_px), theme_gen(), str(MAGICK or ""), "v6", GRAPHICS]
     for k in CACHE_THEME_KEYS:
         parts.append(f"{k}={str(t.get(k, '')).strip().lower()}")
     for p in asset_paths:
@@ -796,7 +834,9 @@ def _ensure_reveal_frames(kind, src_path, erase_box, draw_box, eyes, direction, 
                 shutil.copy2(body_bg, full_bg)
                 _draw_distro_wordmark(full_bg, draw_box, DISTRO_WORDS[distro], img_px, t)
 
-            if eyes:
+            if eyes and eyes[0] == "lens":
+                _tint_lenses(full_bg, img_px, t, eyes[1])
+            elif eyes:
                 _draw_red_eyes(full_bg, img_px, t, eyes[0], eyes[1], eyes[2])
 
             mid_x = img_px // 2
@@ -950,6 +990,8 @@ def _sixel_decrypt(kind):
             frames = _ensure_reveal_frames("dragon", DRAGON_SRC, (0.225, 0.775, 0.770, 0.912), (0.228, 0.772, 0.775, 0.905), ((0.392, 0.608), 0.338, 0.010), "up", img_px, t)
         elif kind == "crt":
             frames = _ensure_reveal_frames("crt", CRT_SRC, (0.215, 0.785, 0.755, 0.895), (0.225, 0.775, 0.762, 0.888), ((0.425, 0.575), 0.348, 0.012), "center", img_px, t)
+        elif kind == "marine":
+            frames = _ensure_reveal_frames("marine", MARINE_SRC, (0.090, 0.910, 0.825, 0.925), (0.100, 0.900, 0.830, 0.920), ("lens", ((0.432, 0.483, 0.183, 0.214), (0.515, 0.562, 0.183, 0.214))), "down", img_px, t)
         elif kind == "ufo":
             frames = _ensure_reveal_frames("ufo", UFO_SRC, (0.220, 0.780, 0.765, 0.905), (0.228, 0.772, 0.770, 0.900), ((0.478, 0.520), 0.2275, 0.008), "down", img_px, t)
         else:
@@ -1175,6 +1217,18 @@ class _TermSignalGuard:
         return False
 
 
+def _supports_kitty_graphics():
+    override = os.environ.get("PIXELMARK_KITTY", "").strip().lower()
+    if override in ("0", "false", "no", "off"):
+        return False
+    if override in ("1", "true", "yes", "on"):
+        return True
+    if os.environ.get("TMUX"):
+        return False
+    term = (os.environ.get("TERM", "") + " " + os.environ.get("TERM_PROGRAM", "")).lower()
+    return bool(os.environ.get("KITTY_WINDOW_ID")) or "kitty" in term
+
+
 def _supports_sixel():
     override = os.environ.get("PIXELMARK_SIXEL", "").strip().lower()
     if override in ("0", "false", "no", "off"):
@@ -1212,7 +1266,11 @@ def decrypt():
     mode = get_logo_mode()
     if mode == "default":
         return _run_default_fastfetch()
-    sixel_ok = _supports_sixel() and _magick_supports_sixel()
+    global GRAPHICS
+    if MAGICK and _supports_kitty_graphics():
+        GRAPHICS, sixel_ok = "kitty", True
+    else:
+        GRAPHICS, sixel_ok = "sixel", _supports_sixel() and _magick_supports_sixel()
     assets = {
         "hand": HAND_SRC,
         "ghost": GHOST_SRC,
@@ -1224,6 +1282,7 @@ def decrypt():
         "dragon": DRAGON_SRC,
         "crt": CRT_SRC,
         "ufo": UFO_SRC,
+        "marine": MARINE_SRC,
     }
     if mode in assets and assets[mode].exists() and sixel_ok:
         try:
