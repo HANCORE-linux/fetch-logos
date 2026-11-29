@@ -959,7 +959,7 @@ def _read_cached_frames(cdir, total_frames):
     return frames
 
 
-def _build_cached_frames(kind, key, total_frames, build_fn):
+def _build_cached_frames(kind, key, total_frames, build_fn, keep=CACHE_MAX_ENTRIES):
     mode_dir = CACHE_ROOT / kind
     cdir = mode_dir / key
     cached = _read_cached_frames(cdir, total_frames)
@@ -983,7 +983,7 @@ def _build_cached_frames(kind, key, total_frames, build_fn):
             if cdir.exists():
                 shutil.rmtree(cdir, ignore_errors=True)
             os.replace(stage_dir, cdir)
-            _prune_cache(mode_dir)
+            _prune_cache(mode_dir, keep=keep)
             return frames
         except Exception:
             shutil.rmtree(stage_dir, ignore_errors=True)
@@ -1255,6 +1255,112 @@ def _run_fastfetch(extra_args=()):
     return _finish_fastfetch(_start_fastfetch(extra_args))
 
 
+REVEAL_SPECS = {
+    "ghost": (GHOST_SRC, (0.215, 0.785, 0.718, 0.852), (0.220, 0.780, 0.718, 0.852), ((0.375, 0.625), 0.3925, 0.008), "center"),
+    "noir": (NOIR_SRC, (0.155, 0.845, 0.600, 0.738), (0.160, 0.840, 0.596, 0.744), ((0.44, 0.56), 0.255, 0.007), "down"),
+    "giant": (GIANT_SRC, (0.220, 0.765, 0.758, 0.878), (0.220, 0.765, 0.752, 0.884), ((0.605, 0.655), 0.170, 0.006), "up"),
+    "reaper": (REAPER_SRC, (0.215, 0.780, 0.728, 0.855), (0.220, 0.775, 0.730, 0.854), ((0.448, 0.548), 0.292, 0.009), "down"),
+    "samurai": (SAMURAI_SRC, (0.205, 0.795, 0.740, 0.892), (0.215, 0.785, 0.742, 0.890), ((0.418, 0.582), 0.432, 0.009), "center"),
+    "wolf": (WOLF_SRC, (0.215, 0.785, 0.760, 0.905), (0.220, 0.780, 0.765, 0.900), ((0.400, 0.600), 0.345, 0.010), "center"),
+    "dragon": (DRAGON_SRC, (0.225, 0.775, 0.770, 0.912), (0.228, 0.772, 0.775, 0.905), ((0.392, 0.608), 0.338, 0.010), "up"),
+    "crt": (CRT_SRC, (0.215, 0.785, 0.755, 0.895), (0.225, 0.775, 0.762, 0.888), ((0.425, 0.575), 0.348, 0.012), "center"),
+    "ufo": (UFO_SRC, (0.220, 0.780, 0.765, 0.905), (0.228, 0.772, 0.770, 0.900), ((0.478, 0.520), 0.2275, 0.008), "down"),
+    "marine": (MARINE_SRC, (0.220, 0.780, 0.770, 0.910), (0.228, 0.772, 0.775, 0.905), ("lens", ((0.4379, 0.4853, 0.1510, 0.1798), (0.5151, 0.5588, 0.1510, 0.1798))), "down"),
+    "sentinel": (SENTINEL_SRC, (0.132, 0.862, 0.655, 0.815), (0.145, 0.850, 0.660, 0.805), ((0.370, 0.620), 0.435, 0.011), "center"),
+    "cyberpunk": (CYBERPUNK_SRC, (0.220, 0.780, 0.770, 0.910), (0.228, 0.772, 0.775, 0.905), ("lens", ((0.5275, 0.6275, 0.2425, 0.3325),)), "down"),
+}
+
+
+def _detect_graphics():
+    global GRAPHICS
+    if MAGICK and _supports_kitty_graphics():
+        GRAPHICS = "kitty"
+        return True
+    if _supports_sixel() and _magick_supports_sixel():
+        GRAPHICS = "sixel"
+        return True
+    GRAPHICS = "sixel"
+    return False
+
+
+def _ensure_preview_frame(kind, img_px, t):
+    """Render and cache a single static transparent preview frame for the interactive picker."""
+    distro = detect_distro()
+    if kind == "mark":
+        mark_png = MARKS_DIR / f"{distro}.png"
+        if not mark_png.exists():
+            return None
+        key = _cache_key("prev-mark", distro, img_px, t, (mark_png,))
+
+        def build_mark(out_dir):
+            with tempfile.TemporaryDirectory() as td:
+                dst = Path(td) / "mark.png"
+                _theme_remap(mark_png, dst, img_px, t, transparent_bg=True)
+                six = _to_sixel([MAGICK, str(dst), "sixel:-"])
+                (out_dir / "00.six").write_text(six, encoding="ascii")
+                return [six]
+
+        return _build_cached_frames("_preview", key, 1, build_mark, keep=20)[0]
+
+    if kind == "hand":
+        if not HAND_SRC.exists():
+            return None
+        key = _cache_key("prev-hand", distro, img_px, t, (HAND_SRC, HAND_EMPTY))
+
+        def build_hand(out_dir):
+            with tempfile.TemporaryDirectory() as td:
+                dst = Path(td) / "hand.png"
+                if distro == "omarchy":
+                    _theme_remap(HAND_SRC, dst, img_px, t, transparent_bg=True)
+                else:
+                    _theme_remap(HAND_EMPTY, dst, img_px, t, transparent_bg=True)
+                    _draw_distro_wordmark(dst, (0.130, 0.890, 0.178, 0.368), DISTRO_WORDS[distro], img_px, t, align_bottom=True)
+                six = _to_sixel([MAGICK, str(dst), "sixel:-"])
+                (out_dir / "00.six").write_text(six, encoding="ascii")
+                return [six]
+
+        return _build_cached_frames("_preview", key, 1, build_hand, keep=20)[0]
+
+    spec = REVEAL_SPECS.get(kind)
+    if not spec:
+        return None
+    src_path, erase_box, draw_box, eyes, _direction = spec
+    if not src_path.exists():
+        return None
+    extra_assets = [src_path]
+    if kind == "giant" and distro != "omarchy":
+        extra_assets.extend([GIANT_BLANK_SRC, MARKS_DIR / f"{distro}.png"])
+    key = _cache_key(f"prev-{kind}", distro, img_px, t, extra_assets)
+
+    def build_reveal(out_dir):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            full_bg = tmp / "full_bg.png"
+            effective_src = src_path
+            if kind == "giant" and distro != "omarchy" and GIANT_BLANK_SRC.exists():
+                stamped = tmp / "giant_stamped.png"
+                _stamp_giant_chest(GIANT_BLANK_SRC, stamped, distro)
+                effective_src = stamped
+            _theme_remap(effective_src, full_bg, img_px, t, transparent_bg=True)
+            if distro != "omarchy":
+                x0, x1 = round(img_px * erase_box[0]), round(img_px * erase_box[1])
+                y0, y1 = round(img_px * erase_box[2]), round(img_px * erase_box[3])
+                subprocess.run([
+                    MAGICK, str(full_bg), "-alpha", "set", "-compose", "Copy",
+                    "-fill", "none", "-draw", f"rectangle {x0},{y0} {x1},{y1}", str(full_bg),
+                ], check=True)
+                _draw_distro_wordmark(full_bg, draw_box, DISTRO_WORDS[distro], img_px, t)
+            if eyes and eyes[0] == "lens":
+                _tint_lenses(full_bg, img_px, t, eyes[1])
+            elif eyes:
+                _draw_red_eyes(full_bg, img_px, t, eyes[0], eyes[1], eyes[2])
+            six = _to_sixel([MAGICK, str(full_bg), "sixel:-"])
+            (out_dir / "00.six").write_text(six, encoding="ascii")
+            return [six]
+
+    return _build_cached_frames("_preview", key, 1, build_reveal, keep=20)[0]
+
+
 def _sixel_decrypt(kind):
     # Launch fastfetch concurrently so system probing overlaps with cache load/build
     ff_proc = _start_fastfetch(["--logo", "none"])
@@ -1267,30 +1373,9 @@ def _sixel_decrypt(kind):
     shift = text_col - 1
 
     try:
-        if kind == "ghost":
-            frames = _ensure_reveal_frames("ghost", GHOST_SRC, (0.215, 0.785, 0.718, 0.852), (0.220, 0.780, 0.718, 0.852), ((0.375, 0.625), 0.3925, 0.008), "center", img_px, t)
-        elif kind == "noir":
-            frames = _ensure_reveal_frames("noir", NOIR_SRC, (0.155, 0.845, 0.600, 0.738), (0.160, 0.840, 0.596, 0.744), ((0.44, 0.56), 0.255, 0.007), "down", img_px, t)
-        elif kind == "giant":
-            frames = _ensure_reveal_frames("giant", GIANT_SRC, (0.220, 0.765, 0.758, 0.878), (0.220, 0.765, 0.752, 0.884), ((0.605, 0.655), 0.170, 0.006), "up", img_px, t)
-        elif kind == "reaper":
-            frames = _ensure_reveal_frames("reaper", REAPER_SRC, (0.215, 0.780, 0.728, 0.855), (0.220, 0.775, 0.730, 0.854), ((0.448, 0.548), 0.292, 0.009), "down", img_px, t)
-        elif kind == "samurai":
-            frames = _ensure_reveal_frames("samurai", SAMURAI_SRC, (0.205, 0.795, 0.740, 0.892), (0.215, 0.785, 0.742, 0.890), ((0.418, 0.582), 0.432, 0.009), "center", img_px, t)
-        elif kind == "wolf":
-            frames = _ensure_reveal_frames("wolf", WOLF_SRC, (0.215, 0.785, 0.760, 0.905), (0.220, 0.780, 0.765, 0.900), ((0.400, 0.600), 0.345, 0.010), "center", img_px, t)
-        elif kind == "dragon":
-            frames = _ensure_reveal_frames("dragon", DRAGON_SRC, (0.225, 0.775, 0.770, 0.912), (0.228, 0.772, 0.775, 0.905), ((0.392, 0.608), 0.338, 0.010), "up", img_px, t)
-        elif kind == "crt":
-            frames = _ensure_reveal_frames("crt", CRT_SRC, (0.215, 0.785, 0.755, 0.895), (0.225, 0.775, 0.762, 0.888), ((0.425, 0.575), 0.348, 0.012), "center", img_px, t)
-        elif kind == "marine":
-            frames = _ensure_reveal_frames("marine", MARINE_SRC, (0.220, 0.780, 0.770, 0.910), (0.228, 0.772, 0.775, 0.905), ("lens", ((0.4379, 0.4853, 0.1510, 0.1798), (0.5151, 0.5588, 0.1510, 0.1798))), "down", img_px, t)
-        elif kind == "sentinel":
-            frames = _ensure_reveal_frames("sentinel", SENTINEL_SRC, (0.132, 0.862, 0.655, 0.815), (0.145, 0.850, 0.660, 0.805), ((0.370, 0.620), 0.435, 0.011), "center", img_px, t)
-        elif kind == "cyberpunk":
-            frames = _ensure_reveal_frames("cyberpunk", CYBERPUNK_SRC, (0.220, 0.780, 0.770, 0.910), (0.228, 0.772, 0.775, 0.905), ("lens", ((0.5275, 0.6275, 0.2425, 0.3325),)), "down", img_px, t)
-        elif kind == "ufo":
-            frames = _ensure_reveal_frames("ufo", UFO_SRC, (0.220, 0.780, 0.765, 0.905), (0.228, 0.772, 0.770, 0.900), ((0.478, 0.520), 0.2275, 0.008), "down", img_px, t)
+        if kind in REVEAL_SPECS:
+            src_path, erase_box, draw_box, eyes, direction = REVEAL_SPECS[kind]
+            frames = _ensure_reveal_frames(kind, src_path, erase_box, draw_box, eyes, direction, img_px, t)
         else:
             frames = _ensure_hand_frames(img_px, t)
     except Exception:
@@ -1566,26 +1651,8 @@ def decrypt():
     mode = get_logo_mode()
     if mode == "default":
         return _run_default_fastfetch()
-    global GRAPHICS
-    if MAGICK and _supports_kitty_graphics():
-        GRAPHICS, sixel_ok = "kitty", True
-    else:
-        GRAPHICS, sixel_ok = "sixel", _supports_sixel() and _magick_supports_sixel()
-    assets = {
-        "hand": HAND_SRC,
-        "ghost": GHOST_SRC,
-        "noir": NOIR_SRC,
-        "giant": GIANT_SRC,
-        "reaper": REAPER_SRC,
-        "samurai": SAMURAI_SRC,
-        "wolf": WOLF_SRC,
-        "dragon": DRAGON_SRC,
-        "crt": CRT_SRC,
-        "ufo": UFO_SRC,
-        "marine": MARINE_SRC,
-        "sentinel": SENTINEL_SRC,
-        "cyberpunk": CYBERPUNK_SRC,
-    }
+    sixel_ok = _detect_graphics()
+    assets = {"hand": HAND_SRC, **{k: v[0] for k, v in REVEAL_SPECS.items()}}
     if mode in assets and assets[mode].exists() and sixel_ok:
         try:
             _sixel_decrypt(mode)
@@ -1666,8 +1733,12 @@ def _read_key(fd):
         return "quit"
     if b in (b"k", b"K"):
         return "up"
-    if b in (b"j", b"J"):
+    if b in (b"j", b"J", b"\t"):
         return "down"
+    if b in (b"h", b"H"):
+        return "left"
+    if b in (b"l", b"L"):
+        return "right"
     if b == b"g":
         return "top"
     if b == b"G":
@@ -1685,6 +1756,10 @@ def _read_key(fd):
                     return "up"
                 if b3 == b"B":
                     return "down"
+                if b3 == b"C":
+                    return "right"
+                if b3 == b"D":
+                    return "left"
                 if b3 == b"H":
                     return "top"
                 if b3 == b"F":
@@ -1710,22 +1785,80 @@ def pick():
     except ValueError:
         acc_sgr, fg_sgr, dim_sgr = "\x1b[36m", "\x1b[37m", "\x1b[90m"
 
+    graphics_ok = _detect_graphics()
+    is_kitty = graphics_ok and GRAPHICS == "kitty"
+    cw, ch = cell_size()
+    term_cols, term_rows = shutil.get_terminal_size((80, 24))
+
+    n_items = len(PICK_ITEMS)
+    n_rows = (n_items + 1) // 2
     idx = next((i for i, (m, _) in enumerate(PICK_ITEMS) if m == cur), 0)
-    total_lines = len(PICK_ITEMS) + 2
+
+    # 2-column grid occupies 34 visible cols (17 left + 2 gap + 15 right)
+    preview_col = 39
+    preview_rows = max(8, min(10, n_rows + 2))
+    img_px = max(96, min(280, round(preview_rows * ch)))
+    preview_cols = math.ceil(img_px / max(1.0, cw))
+    show_preview = graphics_ok and term_cols >= (preview_col + preview_cols) and term_rows >= (n_rows + 5)
+    total_lines = n_rows + 4  # header + blank + grid(n_rows) + blank + footer
+
+    pick_kitty_id = (os.getpid() % 60000) + 60001
+    preview_mem = {}
+    kitty_shown = [False]
+
+    def _get_preview(mode):
+        if not show_preview or mode == "default":
+            return None
+        if mode in preview_mem:
+            return preview_mem[mode]
+        try:
+            frame = _ensure_preview_frame(mode, img_px, t)
+        except Exception:
+            frame = None
+        if frame and is_kitty:
+            frame = frame.replace(",i=1,p=1,", f",i={pick_kitty_id},p=1,", 1)
+        preview_mem[mode] = frame
+        return frame
+
+    def _fmt_cell(item_idx, left_pad):
+        if item_idx >= n_items:
+            return " " * (left_pad + 15)
+        mode, _ = PICK_ITEMS[item_idx]
+        label = "omarchy" if mode == "mark" else mode
+        dot = f" {acc_sgr}●\x1b[0m" if mode == cur else "  "
+        pad = " " * left_pad
+        if item_idx == idx:
+            return f"{pad}{acc_sgr}❯ [{label:<9s}]\x1b[0m{dot}"
+        return f"{pad}  {dim_sgr}[{label:<9s}]\x1b[0m{dot}"
 
     def render():
+        sel_mode, sel_desc = PICK_ITEMS[idx]
+        sel_active = f"  {acc_sgr}● active\x1b[0m" if sel_mode == cur else ""
         lines = [
-            f"  {fg_sgr}fetch-logos\x1b[0m  {dim_sgr}(↑/↓ · j/k · Enter · Esc)\x1b[0m",
+            f"  {fg_sgr}fetch-logos\x1b[0m  {dim_sgr}(↑↓←→ · hjkl · Enter · Esc)\x1b[0m",
             "",
         ]
-        for i, (mode, desc) in enumerate(PICK_ITEMS):
-            label = "omarchy" if mode == "mark" else mode
-            active = f"  {acc_sgr}●\x1b[0m" if mode == cur else ""
-            if i == idx:
-                lines.append(f"  {acc_sgr}❯ [{label:<8s}]\x1b[0m {fg_sgr}{desc}\x1b[0m{active}")
+        for r in range(n_rows):
+            c0 = _fmt_cell(r, 2)
+            c1 = _fmt_cell(r + n_rows, 2)
+            lines.append(c0 + c1)
+        lines.append("")
+        lines.append(f"  {fg_sgr}{sel_desc}\x1b[0m{sel_active}")
+
+        buf = ["\x1b8" + "\n".join(ln + "\x1b[K" for ln in lines)]
+        if show_preview:
+            frame = _get_preview(sel_mode)
+            if frame:
+                buf.append(f"\x1b8\x1b[1B\x1b[{preview_col}G{frame}")
+                if is_kitty:
+                    kitty_shown[0] = True
             else:
-                lines.append(f"    {dim_sgr}[{label:<8s}]\x1b[0m {dim_sgr}{desc}\x1b[0m{active}")
-        sys.stdout.write("\x1b8" + "\n".join(ln + "\x1b[K" for ln in lines))
+                if is_kitty and kitty_shown[0]:
+                    buf.append(f"\x1b_Ga=d,d=i,i={pick_kitty_id},q=2\x1b\\")
+                    kitty_shown[0] = False
+                mid_row = 1 + n_rows // 2
+                buf.append(f"\x1b8\x1b[{mid_row}B\x1b[{preview_col + 2}G{dim_sgr}[ stock fastfetch ]\x1b[0m")
+        sys.stdout.write("".join(buf))
         sys.stdout.flush()
 
     fd = sys.stdin.fileno()
@@ -1744,16 +1877,22 @@ def pick():
             while True:
                 key = _read_key(fd)
                 if key == "up":
-                    idx = (idx - 1) % len(PICK_ITEMS)
+                    idx = (idx - 1) % n_items
                     render()
                 elif key == "down":
-                    idx = (idx + 1) % len(PICK_ITEMS)
+                    idx = (idx + 1) % n_items
+                    render()
+                elif key in ("left", "right"):
+                    col = idx // n_rows
+                    row = idx % n_rows
+                    other = (1 - col) * n_rows + row
+                    idx = min(other, n_items - 1)
                     render()
                 elif key == "top":
                     idx = 0
                     render()
                 elif key == "bottom":
-                    idx = len(PICK_ITEMS) - 1
+                    idx = n_items - 1
                     render()
                 elif key == "enter":
                     chosen = PICK_ITEMS[idx][0]
@@ -1764,7 +1903,8 @@ def pick():
             pass
         finally:
             termios.tcsetattr(fd, termios.TCSANOW, old)
-            sys.stdout.write("\x1b8\x1b[J\x1b[?25h")
+            clear_kitty = f"\x1b_Ga=d,d=i,i={pick_kitty_id},q=2\x1b\\" if (is_kitty and kitty_shown[0]) else ""
+            sys.stdout.write(f"{clear_kitty}\x1b8\x1b[J\x1b[?25h")
             sys.stdout.flush()
 
     if chosen is not None:
