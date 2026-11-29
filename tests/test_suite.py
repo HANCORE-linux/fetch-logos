@@ -5,6 +5,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -29,7 +30,7 @@ class TestStaticSyntax(unittest.TestCase):
         for sh in ("install.sh", "uninstall.sh", "update.sh", "shell/fastfetch.sh"):
             r = subprocess.run(["bash", "-n", str(REPO / sh)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, f"bash -n failed on {sh}: {r.stderr}")
-        if subprocess.run(["which", "fish"], capture_output=True).returncode == 0:
+        if shutil.which("fish"):
             r = subprocess.run(["fish", "-n", str(REPO / "shell/fastfetch.fish")], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, f"fish -n failed: {r.stderr}")
         for cfg in sorted((REPO / "config").glob("*.jsonc")):
@@ -519,17 +520,31 @@ class TestInstallUninstallLifecycle(unittest.TestCase):
             self.assertTrue(sentinel.exists())
             self.assertEqual(sentinel.read_text(), "previous-good-payload\n")
 
-            # Case 2: write failure AFTER payload swap (read-only ~/.config/fastfetch dir) rolls back DATA_DIR
+            # Case 2: failure AFTER payload swap rolls back DATA_DIR (works even under root in CI containers)
             (home / ".config/fastfetch/config.jsonc").rmdir()
             ff_dir = home / ".config/fastfetch"
-            ff_dir.chmod(0o555)
+            ff_dir.rmdir()
+            # A regular file at ~/.config/fastfetch causes `mkdir -p "$FF_DIR"` after payload swap to fail even as root
+            ff_dir.write_text("blocker\n")
             try:
                 r2 = subprocess.run([str(REPO / "install.sh"), "arch"], env=env, capture_output=True, text=True)
                 self.assertNotEqual(r2.returncode, 0)
                 self.assertTrue(sentinel.exists(), "Previous payload sentinel was lost on rollback!")
                 self.assertEqual(sentinel.read_text(), "previous-good-payload\n")
             finally:
-                ff_dir.chmod(0o755)
+                ff_dir.unlink()
+
+            # Case 3 (non-root): read-only ~/.config/fastfetch dir also triggers rollback
+            if os.geteuid() != 0:
+                ff_dir.mkdir(parents=True)
+                ff_dir.chmod(0o555)
+                try:
+                    r3 = subprocess.run([str(REPO / "install.sh"), "arch"], env=env, capture_output=True, text=True)
+                    self.assertNotEqual(r3.returncode, 0)
+                    self.assertTrue(sentinel.exists(), "Previous payload sentinel was lost on read-only rollback!")
+                    self.assertEqual(sentinel.read_text(), "previous-good-payload\n")
+                finally:
+                    ff_dir.chmod(0o755)
 
     def test_legacy_install_without_hash_migrates_shipped_config(self):
         """Audit F-04: Pre-hash installs with known shipped configs migrate cleanly; custom edits stay preserved."""
@@ -565,7 +580,7 @@ class TestInstallUninstallLifecycle(unittest.TestCase):
             upstream = root / "upstream.git"
             clone = root / "clone"
 
-            subprocess.run(["git", "clone", "--bare", str(REPO), str(upstream)], check=True, capture_output=True)
+            subprocess.run(["git", "-c", "safe.directory=*", "clone", "--bare", str(REPO), str(upstream)], check=True, capture_output=True)
             # Push working-tree update.sh & install.sh so tests always exercise current code
             seed = root / "seed"
             subprocess.run(["git", "clone", str(upstream), str(seed)], check=True, capture_output=True)
