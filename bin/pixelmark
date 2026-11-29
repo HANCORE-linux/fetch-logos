@@ -1423,7 +1423,7 @@ def _sixel_decrypt(kind):
         for ch_c, sgr in tokens:
             if ch_c in " []·" or ch_c.isspace():
                 items.append((ch_c, sgr, -1.0, False))
-            elif ch_c == "▀":
+            elif ch_c in "▀■":
                 items.append((ch_c, sgr, last_lock + 0.05, True))
             else:
                 lt = row_delay + 0.16 + scram_idx * 0.024
@@ -1702,7 +1702,7 @@ def decrypt():
         for ch, sgr in tokens:
             if ch in " []·" or ch.isspace():
                 items.append((ch, sgr, -1.0, False))
-            elif ch == "▀":
+            elif ch in "▀■":
                 items.append((ch, sgr, last_lock + 0.03, True))
             else:
                 lt = row_delay + 0.14 + scram_idx * 0.014
