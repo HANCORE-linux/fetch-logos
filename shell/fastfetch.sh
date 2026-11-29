@@ -12,7 +12,7 @@ fastfetch() {
           "$pm" decrypt
           return $?
           ;;
-        hand|ghost|skull|noir|operator|giant|mecha|city|reaper|grim|scythe|samurai|ronin|kabuto|wolf|hound|dire|dragon|gargoyle|beast|crt|monitor|tv|ufo|alien|saucer|marine|spacemarine|astartes|sentinel|doom|mask|cyberpunk|cyborg|neuromancer|agent|mark|omarchy|default|stock|vanilla|off)
+        hand|ghost|skull|noir|operator|giant|mecha|city|reaper|grim|scythe|samurai|ronin|kabuto|wolf|hound|dire|dragon|gargoyle|beast|crt|monitor|tv|ufo|alien|saucer|marine|spacemarine|astartes|sentinel|doom|mask|cyberpunk|cyborg|neuromancer|agent|eye|circuit|pyramid|watcher|occult|ritual|hands|oracle|mark|omarchy|default|stock|vanilla|off)
           "$pm" use "$1" || return $?
           "$pm" decrypt
           return $?

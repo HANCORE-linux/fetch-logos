@@ -45,7 +45,7 @@ Installs into user-space (`~/.local/share/fetch-logos`, `~/.cache/fetch-logos`, 
 ```bash
 fastfetch           # run active logo
 fastfetch -list     # interactive 2-column picker with live preview (↑/↓/←/→, Enter)
-fastfetch toggle    # cycle: hand -> ghost -> noir -> giant -> reaper -> samurai -> wolf -> dragon -> crt -> ufo -> marine -> sentinel -> cyberpunk -> mark
+fastfetch toggle    # cycle: hand -> ghost -> noir -> giant -> reaper -> samurai -> wolf -> dragon -> crt -> ufo -> marine -> sentinel -> cyberpunk -> eye -> occult -> mark
 fastfetch hand      # Hand of Code
 fastfetch ghost     # Ghost Grid
 fastfetch noir      # Noir Operator
@@ -59,6 +59,8 @@ fastfetch ufo       # Alien UFO
 fastfetch marine    # Space Marine
 fastfetch sentinel  # MHD Sentinel
 fastfetch cyberpunk # Neuromancer Operator
+fastfetch eye       # Cyber-Circuit Eye
+fastfetch occult    # Dark Occult Eye
 fastfetch omarchy   # Distro pixel mark
 fastfetch default   # Stock fastfetch default (without uninstalling)
 ```

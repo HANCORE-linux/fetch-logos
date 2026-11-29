@@ -47,6 +47,8 @@ UFO_SRC = ASSETS_DIR / "cyber-ufo.png"
 MARINE_SRC = ASSETS_DIR / "space-marine.png"
 SENTINEL_SRC = ASSETS_DIR / "cyber-sentinel.png"
 CYBERPUNK_SRC = ASSETS_DIR / "cyber-cyberpunk.png"
+EYE_SRC = ASSETS_DIR / "cyber-eye.png"
+OCCULT_SRC = ASSETS_DIR / "cyber-occult.png"
 MARKS_DIR = ASSETS_DIR / "marks"
 
 DISTRO_WORDS = {
@@ -229,7 +231,7 @@ RIGHT = " ▕🮇🮈▐🮉🮊🮋█"
 CSI = re.compile(r"\x1b\[([0-9;?]*)([A-Za-z])")
 G_JUMP = re.compile(r"\x1b\[(\d*)G")
 GLYPHS = "0123456789abcdef░▒▓/_-:"
-MODES = ["hand", "ghost", "noir", "giant", "reaper", "samurai", "wolf", "dragon", "crt", "ufo", "marine", "sentinel", "cyberpunk", "mark"]
+MODES = ["hand", "ghost", "noir", "giant", "reaper", "samurai", "wolf", "dragon", "crt", "ufo", "marine", "sentinel", "cyberpunk", "eye", "occult", "mark"]
 PICK_ITEMS = [
     ("hand", "Hand of Code"),
     ("ghost", "Ghost Grid"),
@@ -244,6 +246,8 @@ PICK_ITEMS = [
     ("marine", "Space Marine"),
     ("sentinel", "MHD Sentinel"),
     ("cyberpunk", "Neuromancer Operator"),
+    ("eye", "Cyber-Circuit Eye"),
+    ("occult", "Dark Occult Eye"),
     ("mark", "Distro pixel mark"),
     ("default", "Stock fastfetch default"),
 ]
@@ -661,6 +665,10 @@ def set_logo_mode(mode):
         m = "sentinel"
     elif mode in ("cyberpunk", "cyborg", "neuromancer", "agent"):
         m = "cyberpunk"
+    elif mode in ("eye", "circuit", "pyramid", "watcher"):
+        m = "eye"
+    elif mode in ("occult", "ritual", "hands", "oracle"):
+        m = "occult"
     else:
         m = "hand"
     MODE_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -704,7 +712,10 @@ def _theme_remap(src_path, dst_path, img_px, t, transparent_bg=False):
     top_c, mid_c, bot_c = _theme_gradient_stops(t)
     cross = rgb(t.get("orange") or t.get("bright_red") or t.get("red") or t.get("accent", "#d96b27"))
 
-    raw = subprocess.check_output([MAGICK, str(src_path), "-resize", f"{img_px}x{img_px}!", "ppm:-"])
+    raw = subprocess.check_output([
+        MAGICK, str(src_path), "-background", "black", "-alpha", "remove", "-alpha", "off",
+        "-resize", f"{img_px}x{img_px}!", "-depth", "8", "ppm:-",
+    ])
     idx, parts = 0, []
     while len(parts) < 4:
         if raw[idx:idx + 1] == b"#":
@@ -1268,6 +1279,8 @@ REVEAL_SPECS = {
     "marine": (MARINE_SRC, (0.220, 0.780, 0.770, 0.910), (0.228, 0.772, 0.775, 0.905), ("lens", ((0.4379, 0.4853, 0.1510, 0.1798), (0.5151, 0.5588, 0.1510, 0.1798))), "down"),
     "sentinel": (SENTINEL_SRC, (0.132, 0.862, 0.655, 0.815), (0.145, 0.850, 0.660, 0.805), ((0.370, 0.620), 0.435, 0.011), "center"),
     "cyberpunk": (CYBERPUNK_SRC, (0.220, 0.780, 0.770, 0.910), (0.228, 0.772, 0.775, 0.905), ("lens", ((0.5275, 0.6275, 0.2425, 0.3325),)), "down"),
+    "eye": (EYE_SRC, (0.220, 0.780, 0.790, 0.945), (0.228, 0.772, 0.800, 0.935), None, "center"),
+    "occult": (OCCULT_SRC, (0.220, 0.780, 0.790, 0.945), (0.228, 0.772, 0.800, 0.935), None, "center"),
 }
 
 
