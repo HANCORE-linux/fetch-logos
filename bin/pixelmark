@@ -1436,13 +1436,16 @@ def _sixel_decrypt(kind):
     n = max(len(lines), 16)
     reserve = n + 2
     rng = random.Random()
-    if GRAPHICS == "kitty":
-        run_id = rng.randint(1000, 0xFFFFFF)
-        frames = [f.replace(",i=1,", f",i={run_id},", 1) for f in frames]
+    is_kitty = GRAPHICS == "kitty"
+    run_id = rng.randint(1000, 0xFF0000) if is_kitty else 0
+    if is_kitty:
+        frames = [f.replace(",i=1,", f",i={run_id + i},", 1) for i, f in enumerate(frames)]
     sys.stdout.write("\x1b[?25l" + "\n" * reserve + f"\x1b[{reserve}A\r\x1b7")
     sys.stdout.flush()
 
     last_frame = -1
+    prev_kitty_id = None
+    last_rows = {}
     with _TermSignalGuard():
         try:
             start = time.monotonic()
@@ -1460,29 +1463,43 @@ def _sixel_decrypt(kind):
                 buf = []
                 if fi != last_frame:
                     buf.append(f"\x1b8\x1b[1B\x1b[{left_pad + 1}G" + frames[fi])
+                    if is_kitty:
+                        cur_id = run_id + fi
+                        if prev_kitty_id is not None and prev_kitty_id != cur_id:
+                            buf.append(f"\x1b_Ga=d,d=i,i={prev_kitty_id},q=2\x1b\\")
+                        prev_kitty_id = cur_id
                     last_frame = fi
                 for idx, (prefix, items) in enumerate(parsed):
                     if not prefix and items is None:
                         continue
+                    rendered = _render_decrypt_line(prefix, items, elapsed, flash, rng)
+                    if last_rows.get(idx) == rendered:
+                        continue
+                    last_rows[idx] = rendered
                     down = f"\x1b[{idx}B" if idx else ""
-                    buf.append(f"\x1b8{down}\x1b[{text_col}G" + _render_decrypt_line(prefix, items, elapsed, flash, rng))
-                sys.stdout.write("".join(buf))
-                sys.stdout.flush()
+                    buf.append(f"\x1b8{down}\x1b[{text_col}G{rendered}")
+                if buf:
+                    sys.stdout.write("\x1b[?2026h" + "".join(buf) + "\x1b[?2026l")
+                    sys.stdout.flush()
                 if elapsed >= max(max_lock + 0.06, 1.80):
                     break
                 time.sleep(0.032)
         except KeyboardInterrupt:
             pass
         finally:
-            buf = []
+            buf = ["\x1b[?2026h"]
             if last_frame != len(frames) - 1:
                 buf.append(f"\x1b8\x1b[1B\x1b[{left_pad + 1}G" + frames[-1])
+                if is_kitty:
+                    final_id = run_id + len(frames) - 1
+                    if prev_kitty_id is not None and prev_kitty_id != final_id:
+                        buf.append(f"\x1b_Ga=d,d=i,i={prev_kitty_id},q=2\x1b\\")
             for idx, line in enumerate(lines):
                 if not line:
                     continue
                 down = f"\x1b[{idx}B" if idx else ""
                 buf.append(f"\x1b8{down}\x1b[{text_col}G{line}\x1b[0m")
-            buf.append(f"\x1b8\x1b[{n}B\r\x1b[?25h")
+            buf.append(f"\x1b8\x1b[{n}B\r\x1b[?2026l\x1b[?25h")
             sys.stdout.write("".join(buf))
             sys.stdout.flush()
 
@@ -1729,13 +1746,13 @@ def decrypt():
                 if elapsed >= max_lock + 0.05:
                     break
                 out_lines = [_render_decrypt_line(p, it, elapsed, flash, rng) for p, it in parsed]
-                sys.stdout.write("\x1b8" + "\n".join(out_lines) + "\n")
+                sys.stdout.write("\x1b[?2026h\x1b8" + "\n".join(out_lines) + "\n\x1b[?2026l")
                 sys.stdout.flush()
                 time.sleep(0.025)
         except KeyboardInterrupt:
             pass
         finally:
-            sys.stdout.write("\x1b8" + "\n".join(lines) + "\n\x1b[?25h")
+            sys.stdout.write("\x1b[?2026h\x1b8" + "\n".join(lines) + "\n\x1b[?2026l\x1b[?25h")
             sys.stdout.flush()
     return 0
 
@@ -1819,9 +1836,10 @@ def pick():
     show_preview = graphics_ok and term_cols >= (preview_col + preview_cols) and term_rows >= (n_rows + 5)
     total_lines = n_rows + 4  # header + blank + grid(n_rows) + blank + footer
 
-    pick_kitty_id = (os.getpid() % 60000) + 60001
+    pick_kitty_base = ((os.getpid() % 30000) + 60000) * 10
+    pick_kitty_seq = [0]
+    active_kitty_id = [None]
     preview_mem = {}
-    kitty_shown = [False]
 
     def _get_preview(mode):
         if not show_preview or mode == "default":
@@ -1832,8 +1850,6 @@ def pick():
             frame = _ensure_preview_frame(mode, img_px, t)
         except Exception:
             frame = None
-        if frame and is_kitty:
-            frame = frame.replace(",i=1,p=1,", f",i={pick_kitty_id},p=1,", 1)
         preview_mem[mode] = frame
         return frame
 
@@ -1862,19 +1878,27 @@ def pick():
         lines.append("")
         lines.append(f"  {fg_sgr}{sel_desc}\x1b[0m{sel_active}")
 
-        buf = ["\x1b8" + "\n".join(ln + "\x1b[K" for ln in lines)]
+        buf = ["\x1b[?2026h\x1b8" + "\n".join(ln + "\x1b[K" for ln in lines)]
         if show_preview:
             frame = _get_preview(sel_mode)
             if frame:
-                buf.append(f"\x1b8\x1b[1B\x1b[{preview_col}G{frame}")
                 if is_kitty:
-                    kitty_shown[0] = True
+                    new_id = pick_kitty_base + pick_kitty_seq[0]
+                    pick_kitty_seq[0] = (pick_kitty_seq[0] + 1) % 10000
+                    placed = frame.replace(",i=1,p=1,", f",i={new_id},p=1,", 1)
+                    buf.append(f"\x1b8\x1b[1B\x1b[{preview_col}G{placed}")
+                    if active_kitty_id[0] is not None:
+                        buf.append(f"\x1b_Ga=d,d=i,i={active_kitty_id[0]},q=2\x1b\\")
+                    active_kitty_id[0] = new_id
+                else:
+                    buf.append(f"\x1b8\x1b[1B\x1b[{preview_col}G{frame}")
             else:
-                if is_kitty and kitty_shown[0]:
-                    buf.append(f"\x1b_Ga=d,d=i,i={pick_kitty_id},q=2\x1b\\")
-                    kitty_shown[0] = False
+                if is_kitty and active_kitty_id[0] is not None:
+                    buf.append(f"\x1b_Ga=d,d=i,i={active_kitty_id[0]},q=2\x1b\\")
+                    active_kitty_id[0] = None
                 mid_row = 1 + n_rows // 2
                 buf.append(f"\x1b8\x1b[{mid_row}B\x1b[{preview_col + 2}G{dim_sgr}[ stock fastfetch ]\x1b[0m")
+        buf.append("\x1b[?2026l")
         sys.stdout.write("".join(buf))
         sys.stdout.flush()
 
@@ -1920,8 +1944,8 @@ def pick():
             pass
         finally:
             termios.tcsetattr(fd, termios.TCSANOW, old)
-            clear_kitty = f"\x1b_Ga=d,d=i,i={pick_kitty_id},q=2\x1b\\" if (is_kitty and kitty_shown[0]) else ""
-            sys.stdout.write(f"{clear_kitty}\x1b8\x1b[J\x1b[?25h")
+            clear_kitty = f"\x1b_Ga=d,d=i,i={active_kitty_id[0]},q=2\x1b\\" if (is_kitty and active_kitty_id[0] is not None) else ""
+            sys.stdout.write(f"\x1b[?2026h{clear_kitty}\x1b8\x1b[J\x1b[?2026l\x1b[?25h")
             sys.stdout.flush()
 
     if chosen is not None:
