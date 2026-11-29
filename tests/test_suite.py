@@ -572,7 +572,6 @@ class TestInstallUninstallLifecycle(unittest.TestCase):
 
     def test_update_check_non_interactive_guard_and_yes(self):
         """Audit F-05 & F-03: update.sh previews with --check, refuses blind non-interactive pull without --yes, rolls back on install failure, and succeeds with --yes."""
-        import shutil
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             home = root / "home"
@@ -580,18 +579,21 @@ class TestInstallUninstallLifecycle(unittest.TestCase):
             upstream = root / "upstream.git"
             clone = root / "clone"
 
-            subprocess.run(["git", "-c", "safe.directory=*", "clone", "--bare", str(REPO), str(upstream)], check=True, capture_output=True)
-            # Push working-tree update.sh & install.sh so tests always exercise current code
+            # Build a self-contained non-shallow upstream repo so tests work on shallow CI clones & tarballs
+            subprocess.run(["git", "init", "--bare", "-b", "main", str(upstream)], check=True, capture_output=True)
             seed = root / "seed"
-            subprocess.run(["git", "clone", str(upstream), str(seed)], check=True, capture_output=True)
-            shutil.copy2(REPO / "update.sh", seed / "update.sh")
-            shutil.copy2(REPO / "install.sh", seed / "install.sh")
+            seed.mkdir()
+            for fname in ("install.sh", "uninstall.sh", "update.sh", "README.md"):
+                shutil.copy2(REPO / fname, seed / fname)
+            for dname in ("bin", "assets", "config", "shell"):
+                shutil.copytree(REPO / dname, seed / dname)
+            subprocess.run(["git", "-C", str(seed), "init", "-b", "main"], check=True, capture_output=True)
             subprocess.run(["git", "-C", str(seed), "config", "user.email", "t@example.com"], check=True)
             subprocess.run(["git", "-C", str(seed), "config", "user.name", "Test"], check=True)
-            subprocess.run(["git", "-C", str(seed), "add", "update.sh", "install.sh"], check=True)
-            if subprocess.run(["git", "-C", str(seed), "diff", "--cached", "--quiet"]).returncode != 0:
-                subprocess.run(["git", "-C", str(seed), "commit", "-m", "sync working scripts"], check=True, capture_output=True)
-                subprocess.run(["git", "-C", str(seed), "push", "origin", "HEAD"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(seed), "add", "."], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(seed), "commit", "-m", "initial"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(seed), "remote", "add", "origin", str(upstream)], check=True)
+            subprocess.run(["git", "-C", str(seed), "push", "-u", "origin", "main"], check=True, capture_output=True)
 
             subprocess.run(["git", "clone", str(upstream), str(clone)], check=True, capture_output=True)
             env = self._env_with_home(home)
