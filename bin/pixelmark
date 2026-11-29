@@ -1624,7 +1624,11 @@ def _supports_kitty_graphics():
     if os.environ.get("TMUX"):
         return False
     term = (os.environ.get("TERM", "") + " " + os.environ.get("TERM_PROGRAM", "")).lower()
-    return bool(os.environ.get("KITTY_WINDOW_ID")) or "kitty" in term
+    return (
+        bool(os.environ.get("KITTY_WINDOW_ID") or os.environ.get("GHOSTTY_RESOURCES_DIR"))
+        or "kitty" in term
+        or "ghostty" in term
+    )
 
 
 def _supports_sixel():

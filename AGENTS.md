@@ -20,7 +20,7 @@ Animated terminal Fastfetch logos for **Omarchy 4.5, Arch Linux, CachyOS, and Ni
 - Preserve `_resolve_theme_colors()` and `_parse_toml_fallback()` in `bin/pixelmark`, mirroring `/usr/share/omarchy/bin/omarchy-theme-color`. Third-party/extra themes using `color0..color15`, legacy short names (`bg`/`fg`/`purple`), `[sections]`, `0x`/`rgb()`/`#rgb`, or base colors without `bright_*` must resolve cleanly without gray `DEFAULT_THEME` bleed.
 
 ### 2. Graphics Protocols & ImageMagick Quirks
-- **Transparent backgrounds are mandatory on both Kitty and Sixel (`foot`, `wezterm`, `konsole`)**:
+- **Transparent backgrounds are mandatory on both Kitty/Ghostty and Sixel (`foot`, `wezterm`, `konsole`)**:
   - Kitty: RGBA PNG frames (`transparent_bg=True`), per-run image ID (`i={run_id},p=1`) to avoid RAM stacking.
   - Sixel: `P2=1` transparent Sixel with binary alpha on background pixels and RGB brightness fading for smooth reveal/wordmark animations.
 - **ImageMagick 6 & 7 compatibility**:

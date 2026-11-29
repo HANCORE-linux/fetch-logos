@@ -70,13 +70,17 @@ class TestPixelmarkUnit(unittest.TestCase):
             os.environ.update(saved)
 
     def test_kitty_graphics_detection_and_overrides(self):
-        """kitty is drawn via the kitty graphics protocol; tmux and other terminals are not; PIXELMARK_KITTY=0/1 must work."""
+        """kitty and ghostty are drawn via the kitty graphics protocol; tmux and other terminals are not; PIXELMARK_KITTY=0/1 must work."""
         cases = [
             ({"TERM": "xterm-kitty"}, True),
             ({"KITTY_WINDOW_ID": "1", "TERM": "xterm-256color"}, True),
+            ({"TERM": "xterm-ghostty"}, True),
+            ({"GHOSTTY_RESOURCES_DIR": "/usr/share/ghostty", "TERM": "xterm-256color"}, True),
             ({"TERM": "xterm-kitty", "TMUX": "/tmp/tmux-1000/default,123,0"}, False),
+            ({"TERM": "xterm-ghostty", "TMUX": "/tmp/tmux-1000/default,123,0"}, False),
             ({"TERM": "xterm-kitty", "PIXELMARK_KITTY": "0"}, False),
-            ({"TERM": "xterm-ghostty", "PIXELMARK_KITTY": "1"}, True),
+            ({"TERM": "xterm-ghostty", "PIXELMARK_KITTY": "0"}, False),
+            ({"TERM": "xterm-256color", "PIXELMARK_KITTY": "1"}, True),
             ({"TERM": "foot"}, False),
             ({"TERM": "xterm-256color"}, False),
         ]
