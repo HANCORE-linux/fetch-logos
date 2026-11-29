@@ -901,7 +901,7 @@ CACHE_THEME_KEYS = (
 
 
 def _cache_key(kind, distro, img_px, t, asset_paths):
-    parts = [kind, distro, str(img_px), theme_gen(), str(MAGICK or ""), "v8", GRAPHICS]
+    parts = [kind, distro, str(img_px), theme_gen(), str(MAGICK or ""), "v9", GRAPHICS]
     for k in CACHE_THEME_KEYS:
         parts.append(f"{k}={str(t.get(k, '')).strip().lower()}")
     for p in asset_paths:
@@ -993,7 +993,7 @@ def _build_cached_frames(kind, key, total_frames, build_fn):
 def _ensure_hand_frames(img_px, t):
     distro = detect_distro()
     bg = t.get("background", "#000000")
-    transparent = GRAPHICS == "kitty"
+    is_kitty = GRAPHICS == "kitty"
     key = _cache_key("hand", distro, img_px, t, (HAND_SRC, HAND_EMPTY))
     n_rise, n_word = 24, 14
     total_frames = n_rise + n_word
@@ -1003,9 +1003,9 @@ def _ensure_hand_frames(img_px, t):
             tmp = Path(td)
             hand_bg, full_bg = tmp / "hand_bg.png", tmp / "full_bg.png"
 
-            _theme_remap(HAND_EMPTY, hand_bg, img_px, t, transparent_bg=transparent)
+            _theme_remap(HAND_EMPTY, hand_bg, img_px, t, transparent_bg=True)
             if distro == "omarchy":
-                _theme_remap(HAND_SRC, full_bg, img_px, t, transparent_bg=transparent)
+                _theme_remap(HAND_SRC, full_bg, img_px, t, transparent_bg=True)
             else:
                 shutil.copy2(hand_bg, full_bg)
                 _draw_distro_wordmark(full_bg, (0.130, 0.890, 0.178, 0.368), DISTRO_WORDS[distro], img_px, t, align_bottom=True)
@@ -1016,7 +1016,7 @@ def _ensure_hand_frames(img_px, t):
                 y_off = round(img_px * (1.0 - eased))
                 fade = min(1.0, p / 0.35) if p < 0.35 else 1.0
                 fade_eased = fade * fade * (3.0 - 2.0 * fade)
-                if transparent:
+                if is_kitty:
                     six = _to_sixel([
                         MAGICK, "-size", f"{img_px}x{img_px}", "xc:none",
                         "(", str(hand_bg), "-alpha", "set", "-channel", "A",
@@ -1024,19 +1024,14 @@ def _ensure_hand_frames(img_px, t):
                         "-geometry", f"+0+{y_off}", "-compose", "Over", "-composite", "sixel:-",
                     ])
                 else:
-                    fade_pct = round(fade_eased * 100)
-                    if fade_pct >= 100:
-                        six = _to_sixel([
-                            MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}",
-                            str(hand_bg), "-geometry", f"+0+{y_off}", "-compose", "Over", "-composite", "sixel:-",
-                        ])
-                    else:
-                        six = _to_sixel([
-                            MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}",
-                            "(", "-size", f"{img_px}x{img_px}", f"xc:{bg}",
-                            str(hand_bg), "-geometry", f"+0+{y_off}", "-compose", "Over", "-composite", ")",
-                            "-compose", "Blend", "-define", f"compose:args={fade_pct}", "-composite", "sixel:-",
-                        ])
+                    dim_pct = max(0, min(100, 100 - round(fade_eased * 100)))
+                    src_ops = [str(hand_bg)] if dim_pct == 0 else [
+                        "(", str(hand_bg), "-channel", "RGB", "-fill", bg, "-colorize", f"{dim_pct}%", "+channel", ")",
+                    ]
+                    six = _to_sixel([
+                        MAGICK, "-size", f"{img_px}x{img_px}", "xc:none",
+                        *src_ops, "-geometry", f"+0+{y_off}", "-compose", "Over", "-composite", "sixel:-",
+                    ])
                 (out_dir / f"{i:02d}.six").write_text(six, encoding="ascii")
                 return six
 
@@ -1046,10 +1041,20 @@ def _ensure_hand_frames(img_px, t):
                 else:
                     p = (j + 1) / n_word
                     pct = round((p * p * (3.0 - 2.0 * p)) * 100)
-                    six = _to_sixel([
-                        MAGICK, str(hand_bg), str(full_bg),
-                        "-compose", "Blend", "-define", f"compose:args={pct}", "-composite", "sixel:-",
-                    ])
+                    if is_kitty:
+                        six = _to_sixel([
+                            MAGICK, str(hand_bg), str(full_bg),
+                            "-compose", "Blend", "-define", f"compose:args={pct}", "-composite", "sixel:-",
+                        ])
+                    else:
+                        six = _to_sixel([
+                            MAGICK,
+                            "(", str(hand_bg), "-background", bg, "-alpha", "remove", "-alpha", "off", ")",
+                            "(", str(full_bg), "-background", bg, "-alpha", "remove", "-alpha", "off", ")",
+                            "-compose", "Blend", "-define", f"compose:args={pct}", "-composite",
+                            "(", str(full_bg), "-alpha", "extract", ")",
+                            "-alpha", "off", "-compose", "CopyOpacity", "-composite", "sixel:-",
+                        ])
                 (out_dir / f"{n_rise + j:02d}.six").write_text(six, encoding="ascii")
                 return six
 
@@ -1066,7 +1071,7 @@ def _ensure_hand_frames(img_px, t):
 def _ensure_reveal_frames(kind, src_path, erase_box, draw_box, eyes, direction, img_px, t):
     distro = detect_distro()
     bg = t.get("background", "#090b09")
-    transparent = GRAPHICS == "kitty"
+    is_kitty = GRAPHICS == "kitty"
     extra_assets = [src_path]
     if kind == "giant" and distro != "omarchy":
         extra_assets.extend([GIANT_BLANK_SRC, MARKS_DIR / f"{distro}.png"])
@@ -1085,17 +1090,14 @@ def _ensure_reveal_frames(kind, src_path, erase_box, draw_box, eyes, direction, 
                 _stamp_giant_chest(GIANT_BLANK_SRC, stamped, distro)
                 effective_src = stamped
 
-            _theme_remap(effective_src, full_bg, img_px, t, transparent_bg=transparent)
+            _theme_remap(effective_src, full_bg, img_px, t, transparent_bg=True)
 
             x0, x1 = round(img_px * erase_box[0]), round(img_px * erase_box[1])
             y0, y1 = round(img_px * erase_box[2]), round(img_px * erase_box[3])
-            if transparent:
-                subprocess.run([
-                    MAGICK, str(full_bg), "-alpha", "set", "-compose", "Copy",
-                    "-fill", "none", "-draw", f"rectangle {x0},{y0} {x1},{y1}", str(body_bg),
-                ], check=True)
-            else:
-                subprocess.run([MAGICK, str(full_bg), "-fill", bg, "-draw", f"rectangle {x0},{y0} {x1},{y1}", str(body_bg)], check=True)
+            subprocess.run([
+                MAGICK, str(full_bg), "-alpha", "set", "-compose", "Copy",
+                "-fill", "none", "-draw", f"rectangle {x0},{y0} {x1},{y1}", str(body_bg),
+            ], check=True)
 
             if distro != "omarchy":
                 shutil.copy2(body_bg, full_bg)
@@ -1123,7 +1125,7 @@ def _ensure_reveal_frames(kind, src_path, erase_box, draw_box, eyes, direction, 
                 else:  # "up"
                     rect = f"rectangle 0,{max(0, round(img_px * (1.0 - eased)))} {img_px},{img_px}"
                     blur = "0x8"
-                if transparent:
+                if is_kitty:
                     six = _to_sixel([
                         MAGICK, str(body_bg),
                         "(", "+clone", "-alpha", "extract",
@@ -1134,14 +1136,16 @@ def _ensure_reveal_frames(kind, src_path, erase_box, draw_box, eyes, direction, 
                         "-alpha", "off", "-compose", "CopyOpacity", "-composite", "sixel:-",
                     ])
                 else:
+                    dim_pct = max(0, min(100, 100 - round(fade * 100)))
                     six = _to_sixel([
-                        MAGICK, "-size", f"{img_px}x{img_px}", f"xc:{bg}",
-                        "(", str(body_bg),
+                        MAGICK, str(body_bg),
+                        "(", "+clone", "-alpha", "extract",
                         "(", "-size", f"{img_px}x{img_px}", "xc:black",
-                        "-fill", f"gray({round(fade * 100)}%)", "-draw", rect,
-                        "-blur", blur, ")",
-                        "-alpha", "off", "-compose", "CopyOpacity", "-composite", ")",
-                        "-compose", "Over", "-composite", "sixel:-",
+                        "-fill", "white", "-draw", rect, ")",
+                        "-compose", "Multiply", "-composite", ")",
+                        "(", "-clone", "0", "-alpha", "off",
+                        *(["-fill", bg, "-colorize", f"{dim_pct}%"] if dim_pct > 0 else []), ")",
+                        "-delete", "0", "+swap", "-alpha", "off", "-compose", "CopyOpacity", "-composite", "sixel:-",
                     ])
                 (out_dir / f"{i:02d}.six").write_text(six, encoding="ascii")
                 return six
@@ -1152,10 +1156,20 @@ def _ensure_reveal_frames(kind, src_path, erase_box, draw_box, eyes, direction, 
                 else:
                     p = (j + 1) / n_word
                     pct = round((p * p * (3.0 - 2.0 * p)) * 100)
-                    six = _to_sixel([
-                        MAGICK, str(body_bg), str(full_bg),
-                        "-compose", "Blend", "-define", f"compose:args={pct}", "-composite", "sixel:-",
-                    ])
+                    if is_kitty:
+                        six = _to_sixel([
+                            MAGICK, str(body_bg), str(full_bg),
+                            "-compose", "Blend", "-define", f"compose:args={pct}", "-composite", "sixel:-",
+                        ])
+                    else:
+                        six = _to_sixel([
+                            MAGICK,
+                            "(", str(body_bg), "-background", bg, "-alpha", "remove", "-alpha", "off", ")",
+                            "(", str(full_bg), "-background", bg, "-alpha", "remove", "-alpha", "off", ")",
+                            "-compose", "Blend", "-define", f"compose:args={pct}", "-composite",
+                            "(", str(full_bg), "-alpha", "extract", ")",
+                            "-alpha", "off", "-compose", "CopyOpacity", "-composite", "sixel:-",
+                        ])
                 (out_dir / f"{n_reveal + j:02d}.six").write_text(six, encoding="ascii")
                 return six
 
