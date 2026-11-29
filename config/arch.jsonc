@@ -22,8 +22,8 @@
     },
     {
       "type": "command",
-      "key": "{#90}[{#35}age{#90}]",
-      "keyColor": "magenta",
+      "key": "{#90}[{#34}age{#90}]",
+      "keyColor": "blue",
       "text": "b=$(stat -c %W / 2>/dev/null); [ \"${b:-0}\" -gt 0 ] 2>/dev/null || b=$(stat -c %Y /etc/machine-id 2>/dev/null || date +%s); echo \"$(( ($(date +%s) - b) / 86400 )) days\"",
       "format": "{#90}[{#}{result}{#90}]"
     },
@@ -54,8 +54,8 @@
     },
     {
       "type": "uptime",
-      "key": "{#90}[{#35}up{#90}]",
-      "keyColor": "magenta",
+      "key": "{#90}[{#34}up{#90}]",
+      "keyColor": "blue",
       "format": "{#90}[{#}{?days}{days}d {?}{hours}h {minutes}m{#90}]"
     },
     {
