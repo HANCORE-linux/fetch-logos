@@ -28,7 +28,7 @@ Opinionated for **Omarchy · Arch Linux · CachyOS · NixOS**
 sudo pacman -S fastfetch python imagemagick
 
 # NixOS (add to environment.systemPackages or install into profile)
-nix profile install nixpkgs#fastfetch nixpkgs#python3 nixpkgs#imagemagick
+nix profile add nixpkgs#fastfetch nixpkgs#python3 nixpkgs#imagemagick
 ```
 
 ## Install

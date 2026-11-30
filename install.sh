@@ -49,7 +49,7 @@ if [[ ${#missing[@]} -gt 0 ]]; then
   echo "Error: missing required dependencies: ${missing[*]}" >&2
   echo "Install them first:" >&2
   echo "  Arch/CachyOS: sudo pacman -S fastfetch python" >&2
-  echo "  NixOS:        nix profile install nixpkgs#fastfetch nixpkgs#python3" >&2
+  echo "  NixOS:        nix profile add nixpkgs#fastfetch nixpkgs#python3" >&2
   exit 1
 fi
 
